@@ -3,19 +3,7 @@
 WORKDIR=~/.oh-my-zsh
 CUSTOM="${WORKDIR}/custom"
 
-echo "init oh-my-zsh"
-echo $WORDIR
-echo $CUSTOM
-
-# install oh-my-zsh
-if [ ! -d "$WORDIR" ]
-then
-	sh -c "$(curl -fsSL https://raw.github.com/robbyrussell/oh-my-zsh/master/tools/install.sh)"
-else
-	cd "$WORKDIR"
-	git pull
-	cd ~
-fi
+echo "init plugins"
 
 # Install plugins see https://github.com/ohmyzsh/ohmyzsh/wiki/Plugins
 
