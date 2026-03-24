@@ -1,4 +1,4 @@
 #!/bin/bash
 
-echo "Restore brew"
+echo "Restore homebrew"
 brew bundle --file=~/Brewfile.backup
