@@ -8,11 +8,10 @@ python.compile = true
 experimental = true
 verbose = false
 legacy_version_file = true
-yes = false
 status.missing_tools = "always"
 
-[settings.self_update]
-auto = true
+#[settings.self_update]
+#auto = true
 
 [tools]
 "aqua:projectdiscovery/subfinder" = "latest"
