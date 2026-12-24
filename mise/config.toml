@@ -1,0 +1,56 @@
+[env]
+_.path = ["{{env.HOME}}/.local/bin"]
+
+[settings]
+python.github_attestations = true
+python.precompiled_flavor = "install_only"
+python.compile = true
+experimental = true
+verbose = false
+legacy_version_file = true
+yes = false
+status.missing_tools = "always"
+
+[settings.self_update]
+auto = true
+
+[tools]
+"aqua:projectdiscovery/subfinder" = "latest"
+arbitre = "latest"
+bats = "1.14.0"
+container-structure-test = "1.22.1"
+copier = "latest"
+copilot = "latest"
+flux2 = "2.10.1"
+fnox = "latest"
+github-cli = "2.106.0"
+glow = "latest"
+go = "1.27.4"
+helm = "4.3.2"
+herdr = "latest"
+kubecolor = "latest"
+mermaid-ascii = "latest"
+node = "26.14.0"
+"npm:cf" = "v1.0.0-rc.4"
+"pipx:keyring" = "25.7.0"
+"pipx:pre-commit" = "4.5.1"
+pre-commit = "4.7.0"
+python = "3.15"
+rust = "latest"
+terraform = "1.17.2"
+usage = "latest"
+uv = "latest"
+vault = "latest"
+
+[tasks.aps-auth]
+run = "cpe-auth login"
+raw = true
+
+
+[tasks.gcp-auth]
+run = "~/.local/bin/gcp-auth.sh"
+raw = true
+
+[tasks.aws-auth]
+run = "~/scripts/aws-sso.sh"
+raw = true
