@@ -1,0 +1,198 @@
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class InitTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name).resolve()
+        self.home = self.directory / "home"
+        self.home.mkdir()
+        self.repository = self.directory / "dotfiles"
+        self.repository.mkdir()
+        (self.repository / "nvim").mkdir()
+        (self.repository / "mise").mkdir()
+        (self.repository / "mise/config.toml").write_text("[tools]\n")
+        self.release = self.directory / "os-release"
+        self.release.write_text('ID="ubuntu"\n')
+        # Substitute only the OS fixture path; production detection stays unchanged.
+        script = (ROOT / "init.sh").read_text().replace(
+            "/etc/os-release", str(self.release)
+        )
+        self.script = self.repository / "init.sh"
+        self.script.write_text(script)
+        self.bin = self.directory / "bin"
+        self.bin.mkdir()
+        self.log = self.directory / "commands"
+        dispatcher = f"""#!{sys.executable}
+import os
+from pathlib import Path
+import sys
+name = Path(sys.argv[0]).name
+args = sys.argv[1:]
+if name == "uname":
+    print(os.environ["TEST_OS"] if args == ["-s"] else "arm64")
+    sys.exit(0)
+with open(os.environ["TEST_LOG"], "a") as log:
+    log.write(name + " " + " ".join(args) + "\\n")
+if name == "mise" and args[:1] == ["where"]:
+    print(os.environ["TEST_NVIM"])
+elif name == "git" and args[:1] == ["clone"]:
+    Path(args[-1]).mkdir(parents=True)
+elif name == "curl":
+    if args[-1] == "https://mise.run" and os.environ.get("TEST_MISE_BINARY"):
+        print('mkdir -p "$HOME/.local/bin"')
+        print('cp "$TEST_MISE_BINARY" "$HOME/.local/bin/mise"')
+    else:
+        sys.exit(73)
+elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
+    sys.exit(42)
+"""
+        for name in ("uname", "brew", "sudo", "mise", "git", "curl", "nvim", "fd"):
+            executable = self.bin / name
+            executable.write_text(dispatcher)
+            executable.chmod(0o755)
+        self.neovim = self.directory / "neovim"
+        (self.neovim / "bin").mkdir(parents=True)
+        shutil.copy2(self.bin / "nvim", self.neovim / "bin/nvim")
+        self.environment = {
+            **os.environ,
+            "HOME": str(self.home),
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "XDG_CONFIG_HOME": str(self.home / ".config"),
+            "ZDOTDIR": str(self.home),
+            "ZSH_CUSTOM": str(self.home / ".oh-my-zsh/custom"),
+            "TEST_OS": "Darwin",
+            "TEST_LOG": str(self.log),
+            "TEST_NVIM": str(self.neovim),
+            "TEST_MISE_BINARY": str(self.bin / "mise"),
+        }
+
+    def launch(self, *arguments):
+        return subprocess.run(
+            ["/bin/bash", str(self.script), *arguments],
+            cwd=self.directory,
+            env=self.environment,
+            text=True,
+            capture_output=True,
+            timeout=20,
+        )
+
+    def commands(self):
+        return self.log.read_text() if self.log.exists() else ""
+
+    def test_dry_run_detects_both_platforms_without_changes(self):
+        for operating_system in ("Darwin", "Linux"):
+            with self.subTest(operating_system=operating_system):
+                self.environment["TEST_OS"] = operating_system
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Preview complete", result.stdout)
+                self.assertEqual(self.commands(), "")
+                self.assertEqual(list(self.home.iterdir()), [])
+                expected = "brew install" if operating_system == "Darwin" else "apt-get"
+                self.assertIn(expected, result.stdout)
+                self.assertIn("https://mise.run", result.stdout)
+                self.assertNotIn("brew install mise", result.stdout)
+
+    def test_debian_is_supported_but_other_distributions_are_rejected(self):
+        self.environment["TEST_OS"] = "Linux"
+        self.release.write_text("ID=debian\n")
+        self.assertEqual(self.launch("--dry-run").returncode, 0)
+        self.release.write_text("ID=fedora\n")
+        result = self.launch("--dry-run")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unsupported Linux distribution", result.stderr)
+        self.assertEqual(self.commands(), "")
+
+    def test_unsupported_os_and_bad_arguments_do_not_install(self):
+        self.environment["TEST_OS"] = "FreeBSD"
+        self.assertNotEqual(self.launch("--dry-run").returncode, 0)
+        self.assertEqual(self.launch("--help").returncode, 0)
+        self.assertNotEqual(self.launch("--unknown").returncode, 0)
+        self.assertNotEqual(self.launch("--dry-run", "extra").returncode, 0)
+        self.assertEqual(self.commands(), "")
+
+    def test_existing_configuration_is_preserved_before_installation(self):
+        existing = self.home / ".config/nvim"
+        existing.mkdir(parents=True)
+        (existing / "init.lua").write_text("-- keep me\n")
+        result = self.launch("--dry-run")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Existing configuration", result.stderr)
+        self.assertEqual((existing / "init.lua").read_text(), "-- keep me\n")
+        self.assertEqual(self.commands(), "")
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_full_run_and_rerun_preserve_configs_and_skip_plugin_reclones(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        for operating_system in ("Darwin", "Linux"):
+            with self.subTest(operating_system=operating_system):
+                self.environment["TEST_OS"] = operating_system
+                result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    (self.home / ".config/nvim").resolve(),
+                    self.repository / "nvim",
+                )
+                self.assertEqual(
+                    (self.home / ".config/mise/config.toml").resolve(),
+                    self.repository / "mise/config.toml",
+                )
+                before = (self.home / ".zshrc").read_text()
+                self.log.write_text("")
+                result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.home / ".zshrc").read_text(), before)
+                self.assertNotIn("git clone", self.commands())
+                self.assertIn("--headless +Lazy! sync +qa", self.commands())
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_macos_installs_standalone_mise_and_reuses_it_on_rerun(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.home / ".local/bin/mise").is_file())
+        self.assertIn("curl -fsSL https://mise.run", self.commands())
+        self.assertIn("brew install neovim", self.commands())
+        self.assertNotIn("brew install mise", self.commands())
+        self.log.write_text("")
+        self.assertEqual(self.launch().returncode, 0)
+        self.assertNotIn("https://mise.run", self.commands())
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_mise_download_failure_stops_initialization(self):
+        self.environment.pop("TEST_MISE_BINARY")
+        result = self.launch()
+        self.assertEqual(result.returncode, 73)
+        self.assertNotIn("git clone", self.commands())
+        self.assertNotIn("Initialization complete", result.stdout)
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_installer_download_failure_does_not_report_success(self):
+        result = self.launch()
+        self.assertEqual(result.returncode, 73)
+        self.assertNotIn("git clone", self.commands())
+        self.assertNotIn("Initialization complete", result.stdout)
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_install_failure_stops_before_neovim_bootstrap(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        self.environment["FAIL_INSTALL"] = "1"
+        result = self.launch()
+        self.assertEqual(result.returncode, 42)
+        self.assertNotIn("--headless", self.commands())
+        self.assertNotIn("Initialization complete", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

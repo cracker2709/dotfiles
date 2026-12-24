@@ -1,67 +1,191 @@
 # dotenv
 
-## 1 Install Obsidian Iterm2
+## Prerequisites
 
-## 2 Prepare env
+- macOS or Linux
+- `git`
+- `zsh`
 
-### Restore folders 
-- ~/.ssh 
-- ~/scripts
-- ~/.config
-- ~/.aws
+The automated initializer installs Git and Zsh if needed. The manual steps below
+assume they are already available.
 
-### Restore files
-- ~/.zprofile 
-- ~/.zshrc 
-- ~/.gitconfig 
-- ~/.Brewfile.backup
+## Automated initialization
 
----
+Run these commands from the repository root as your normal user, not with
+`sudo`:
 
-## 3 Brew
-Official install command:
-
-copy password and paste it everytime it is asked
-
-```zsh
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```sh
+bash init.sh --dry-run
+bash init.sh
 ```
 
-It will install to:
+The script detects macOS using `uname` and Ubuntu/Debian using
+`/etc/os-release`. Other operating systems and Linux distributions are
+rejected before installation. `--dry-run` prints the planned actions without
+installing packages, downloading files, or modifying configuration.
+
+On macOS, it installs Homebrew if needed, then Neovim and shell prerequisites
+through Homebrew. On Ubuntu/Debian, it installs prerequisites with `apt-get`
+and the latest Neovim through mise to avoid outdated distribution packages.
+On both platforms, mise is installed as a standalone binary in
+`~/.local/bin/mise` using `https://mise.run`, not Homebrew. An existing binary
+at that location is reused; an existing Homebrew installation is not removed.
+
+Both paths install Oh My Zsh and the repository's plugins, add mise activation
+to `~/.zshrc`, link the mise and Neovim configurations, install the tools in
+`mise/config.toml`, and synchronize Lazy.nvim plugins. Review that file before
+running: its configuration is explicitly trusted and all listed tools are
+installed. Internet access and administrator privileges for package installation
+are required.
+
+Existing mise or Neovim configurations are never overwritten. If they are not
+already linked to this repository, initialization stops: back them up and move
+them aside before retrying. Keep the repository in place because the
+configurations are symlinked. `XDG_CONFIG_HOME`, `ZDOTDIR`, and `ZSH_CUSTOM` are
+respected.
+
+The script does not change your login shell or existing plugin selection.
+Enable the desired plugins in your `.zshrc` and start a new Zsh session.
+Personal backup restoration, terminal/font installation, the full Brewfile
+restore, and gcloud remain manual steps below.
+
+## macOS setup
+
+- [ ] Restore `~/.ssh`, `~/scripts`, `~/.config`, `~/.aws`
+- [ ] Restore `~/.zprofile`, `~/.zshrc`, `~/.gitconfig`, `~/.Brewfile.backup`
+- [ ] Install Homebrew
+- [ ] Restore Homebrew packages
+- [ ] Install iTerm2 or Alacritty
+- [ ] Install Oh My Zsh
+- [ ] Install Zsh plugins
+- [ ] Install mise and its configured tools
+- [ ] Install Neovim and synchronize its plugins
+- [ ] Restore Neovim configuration
+- [ ] Configure mise, gcloud, and Alacritty
+
+Install Homebrew:
 
 ```zsh
-/opt/homebrew
+/bin/bash -c "$(curl -fsSL "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh")"
 ```
 
-Then follow the post-install instructions (usually adding to `.zprofile`):
+Add Homebrew to the shell:
 
 ```zsh
-echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile  
-eval "$(/opt/homebrew/bin/brew shellenv)
+echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
+eval "$(/opt/homebrew/bin/brew shellenv)"
 ```
 
-Then restore brew
+Restore packages:
+
 ```zsh
-brew bundle --file=~/Brewfile.backup
+brew bundle --file="$HOME/Brewfile.backup"
 ```
 
-or 
+Alternatively, run the repository helper:
+
 ```zsh
-cd homebrew
-./homebrew-restore.sh
+./homebrew/homebrew-restore.sh
 ```
 
+For mise, follow the [shared installation steps](#install-mise-macos-and-linux).
 
+Install Neovim:
 
-
-## 4 - Install oh-my-zsh
 ```zsh
-cd ./shell-init
-./oh-my-zsh.sh
+brew install neovim
 ```
 
-## 5 - Install plugins
+## Linux setup
+
+- [ ] Restore `~/.ssh`, `~/scripts`, `~/.config`, `~/.aws`
+- [ ] Restore `~/.zprofile`, `~/.zshrc`, `~/.gitconfig`
+- [ ] Install packages and fonts
+- [ ] Install Oh My Zsh
+- [ ] Install Zsh plugins
+- [ ] Install mise and its configured tools
+- [ ] Install Neovim and synchronize its plugins
+- [ ] Restore Neovim configuration
+- [ ] Configure mise, gcloud, and Alacritty
+
+Install and configure Alacritty:
+
+```sh
+./alacritty/setup-alacritty.sh
+```
+
+For mise, follow the [shared installation steps](#install-mise-macos-and-linux).
+
+Install Neovim:
+
+```sh
+sudo apt update
+sudo apt install -y neovim git ripgrep fd-find
+```
+
+## Shared setup
+
+Install Oh My Zsh:
+
 ```zsh
-cd ./shell-init
-./plugins.sh
+./shell-init/oh-my-zsh.sh
+```
+
+Install plugins:
+
+```zsh
+./shell-init/plugins.sh
+```
+
+### Install mise (macOS and Linux)
+
+Install the standalone binary without Homebrew:
+
+```sh
+curl -fsSL "https://mise.run" | sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Activate it for your shell. Run only the matching block.
+
+For Zsh on macOS or Linux:
+
+```zsh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
+eval "$(mise activate zsh)"
+```
+
+For Bash on Linux:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+echo 'eval "$(mise activate bash)"' >> ~/.bashrc
+eval "$(mise activate bash)"
+```
+
+Restore the configuration and install the configured tools:
+
+```sh
+mkdir -p ~/.config/mise
+ln -sfn "$PWD/mise/config.toml" ~/.config/mise/config.toml
+mise trust ~/.config/mise/config.toml
+mise install
+```
+
+### Neovim configuration
+
+Restore Neovim configuration:
+
+```zsh
+ln -sfn "$PWD/nvim" ~/.config/nvim
+nvim --headless "+Lazy! sync" +qa
+```
+
+### Google Cloud components
+
+Install Google Cloud components:
+
+```zsh
+./gcloud/gcloud-component.sh
 ```
