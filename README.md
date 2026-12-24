@@ -173,6 +173,15 @@ mise trust ~/.config/mise/config.toml
 mise install
 ```
 
+Reapply automatic self-update in the global mise configuration:
+
+```sh
+mise settings set self_update.auto true
+```
+
+Without `--local`, this writes to `~/.config/mise/config.toml`. The repository
+configuration already enables it; this command reapplies it after restoration.
+
 ### Neovim configuration
 
 Restore Neovim configuration:
