@@ -1,0 +1,184 @@
+tap "atlassian/acli"
+tap "bjarneo/cliamp"
+tap "derailed/k9s", trusted: true
+tap "derailed/popeye", trusted: true
+tap "hashicorp/tap", trusted: true
+tap "lovromazgon/tap", trusted: true
+tap "mulhamna/tap", trusted: true
+tap "slp/krunkit", trusted: true
+tap "timescale/tap", trusted: true
+# Static checker for GitHub Actions workflow files
+brew "actionlint"
+# Extendable version manager with support for Ruby, Node.js, Erlang & more
+brew "asdf"
+# Official Amazon AWS command-line interface
+brew "awscli"
+# Bourne-Again SHell, a UNIX command interpreter
+brew "bash"
+# Clone of cat(1) with syntax highlighting and Git integration
+brew "bat"
+# CLI of the open-source IDE For exploring and testing APIs
+brew "bruno-cli"
+# GNU File, Shell, and Text utilities
+brew "coreutils"
+# Cryptography and SSL/TLS Toolkit
+brew "openssl@3"
+# Emacs dependency management
+brew "cask"
+# Mozilla CA bundle for Python
+brew "certifi"
+# Tool to obtain certs from Let's Encrypt and autoenable HTTPS
+brew "certbot"
+# Container runtimes on MacOS (and Linux) with minimal setup
+brew "colima"
+# Load/unload environment variables based on $PWD
+brew "direnv"
+# Pack, ship and run any application as a lightweight container
+brew "docker"
+# Docker CLI plugin for extended build capabilities with BuildKit
+brew "docker-buildx"
+# Isolated development environments using Docker
+brew "docker-compose"
+# Play, record, convert, and stream select audio and video codecs
+brew "ffmpeg"
+# Collection of GNU find, xargs, and locate
+brew "findutils"
+# Command-line fuzzy finder written in Go
+brew "fzf"
+# Distributed revision control system
+brew "git"
+# GNU Privacy Guard (OpenPGP)
+brew "gnupg"
+# Task is a task runner/build tool that aims to be simpler and easier to use
+brew "go-task"
+# Tool for glamorous shell scripts
+brew "gum"
+# Improved top (interactive process viewer)
+brew "htop"
+# Command-line benchmarking tool
+brew "hyperfine"
+# Interpreted, interactive, object-oriented programming language
+brew "python@3.14"
+# Sort Python imports automatically
+brew "isort"
+# Lightweight and flexible command-line JSON processor
+brew "jq"
+# Easy way to access the system keyring service from python
+brew "keyring"
+# Run local Kubernetes cluster in Docker
+brew "kind"
+# Tool that can switch between kubectl contexts easily and create aliases
+brew "kubectx"
+# Kubernetes command-line interface
+brew "kubernetes-cli"
+# Free (GNU) replacement for the Pico text editor
+brew "nano"
+# Ambitious Vim-fork focused on extensibility and agility
+brew "neovim"
+# Port of pdftk in java
+brew "pdftk-java"
+# Simple powerful testing with Python
+brew "pytest"
+# Command-line YAML and XML processor that wraps jq
+brew "python-yq"
+# CLI proxy to minimize LLM token consumption
+brew "rtk"
+# Zsh prompt for Astronauts
+brew "spaceship"
+# Tail multiple Kubernetes pods & their containers
+brew "stern"
+# Terminal multiplexer
+brew "tmux"
+# Extremely fast Python type checker, written in Rust
+brew "ty"
+# Extremely fast Python package installer and resolver, written in Rust
+brew "uv"
+# Find dead Python code
+brew "vulture"
+# Pager/text based browser
+brew "w3m"
+# Internet file retriever
+brew "wget"
+# Atlassian Cloud CLI (Teamwork Graph CLI is now recommended — see caveats)
+brew "atlassian/acli/acli", trusted: true
+# A retro terminal music player inspired by Winamp 2.x
+brew "bjarneo/cliamp/cliamp", trusted: true
+# Kubernetes CLI To Manage Your Clusters In Style!
+brew "derailed/k9s/k9s"
+# A Kubernetes Cluster sanitizer and linter!
+brew "derailed/popeye/popeye"
+# Terraform
+brew "hashicorp/tap/terraform"
+brew "lovromazgon/tap/grafana-tui"
+# Terminal client for the Jira ecosystem — fast, cross-platform, built in Rust
+brew "mulhamna/tap/jira-commands"
+# Model Context Protocol server for Jira — typed tools for editors and AI agents
+brew "mulhamna/tap/jira-mcp"
+# A CLI tool to start Linux KVM or macOS Hypervisor framework virtual machines using the libkrun platform.
+brew "slp/krunkit/krunkit"
+# An open-source time-series database optimized for fast ingest and complex queries. Fully compatible with PostgreSQL.
+brew "timescale/tap/timescaledb", trusted: true
+# GPU-accelerated terminal emulator
+cask "alacritty"
+# Fira Code patched with Nerd Fonts developer icons
+cask "font-fira-code-nerd-font"
+# Set of tools to manage resources and applications hosted on Google Cloud
+cask "gcloud-cli"
+# Ghost - The first database designed for agents.
+Unlimited Postgres databases you can create, fork, and discard freely. Built for how agents actually work.
+cask "timescale/tap/ghost", trusted: true
+# Visual diff and merge tool
+cask "meld"
+# Quick Look generator for Markdown files
+cask "qlmarkdown"
+# Music streaming service
+cask "spotify"
+# Text editor for code, markup and prose
+cask "sublime-text"
+vscode "arahata.linter-actionlint"
+vscode "bierner.markdown-mermaid"
+vscode "bruno-api-client.bruno"
+vscode "charliermarsh.ruff"
+vscode "chrischinchilla.vale-vscode"
+vscode "codder13.openspec"
+vscode "davidanson.vscode-markdownlint"
+vscode "decathlon.decathlon-sdlc"
+vscode "eamodio.gitlens"
+vscode "editorconfig.editorconfig"
+vscode "fnando.linter"
+vscode "foxundermoon.shell-format"
+vscode "github.vscode-github-actions"
+vscode "github.vscode-pull-request-github"
+vscode "golang.go"
+vscode "hashicorp.terraform"
+vscode "hediet.vscode-drawio"
+vscode "helixquar.asciidecorator"
+vscode "hverlin.mise-vscode"
+vscode "iliazeus.vscode-ansi"
+vscode "jetmartin.bats"
+vscode "mermaidchart.vscode-mermaid-chart"
+vscode "mhutchie.git-graph"
+vscode "ms-azuretools.vscode-containers"
+vscode "ms-kubernetes-tools.vscode-kubernetes-tools"
+vscode "ms-python.black-formatter"
+vscode "ms-python.debugpy"
+vscode "ms-python.isort"
+vscode "ms-python.python"
+vscode "ms-python.vscode-pylance"
+vscode "ms-python.vscode-python-envs"
+vscode "ms-vscode-remote.remote-containers"
+vscode "ms-vscode.makefile-tools"
+vscode "ms-vsliveshare.vsliveshare"
+vscode "oderwat.indent-rainbow"
+vscode "pomdtr.excalidraw-editor"
+vscode "redhat.vscode-yaml"
+vscode "streetsidesoftware.code-spell-checker"
+vscode "tamasfe.even-better-toml"
+vscode "timonwong.shellcheck"
+vscode "vstirbu.vscode-mermaid-preview"
+vscode "yzhang.markdown-all-in-one"
+go "cmd/go"
+go "cmd/gofmt"
+uv "cpe-auth-cli"
+uv "keyring", with: ["keyrings-google-artifactregistry-auth"]
+uv "remise"
