@@ -22,6 +22,11 @@ class InitTests(unittest.TestCase):
         (self.repository / "nvim").mkdir()
         (self.repository / "mise").mkdir()
         (self.repository / "mise/config.toml").write_text("[tools]\n")
+        (self.repository / "shell-init").mkdir()
+        shutil.copy2(
+            ROOT / "shell-init/.zshrc.template",
+            self.repository / "shell-init/.zshrc.template",
+        )
         self.release = self.directory / "os-release"
         self.release.write_text('ID="ubuntu"\n')
         # Substitute only the OS fixture path; production detection stays unchanged.
@@ -103,6 +108,7 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
                 self.assertIn(expected, result.stdout)
                 self.assertIn("https://mise.run", result.stdout)
                 self.assertNotIn("brew install mise", result.stdout)
+                self.assertIn(".zshrc.template", result.stdout)
 
     def test_debian_is_supported_but_other_distributions_are_rejected(self):
         self.environment["TEST_OS"] = "Linux"
@@ -130,6 +136,37 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Existing configuration", result.stderr)
         self.assertEqual((existing / "init.lua").read_text(), "-- keep me\n")
+        self.assertEqual(self.commands(), "")
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_zshrc_template_is_copied_to_zdotdir_without_duplicate_activation(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        destination = self.home / "zsh"
+        self.environment["ZDOTDIR"] = str(destination)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = (destination / ".zshrc").read_text()
+        self.assertTrue(config.startswith((ROOT / "shell-init/.zshrc.template").read_text()))
+        self.assertEqual(config.count('eval "$(mise activate zsh)"'), 1)
+        self.assertFalse((self.home / ".zshrc").exists())
+        self.assertEqual(self.launch().returncode, 0)
+        self.assertEqual((destination / ".zshrc").read_text(), config)
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_existing_zshrc_is_not_replaced(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        zshrc = self.home / ".zshrc"
+        zshrc.write_text("# existing settings\nalias hello='echo hello'\n")
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(zshrc.read_text().startswith("# existing settings\nalias hello='echo hello'\n"))
+        self.assertNotIn("plugins=(git)", zshrc.read_text())
+
+    def test_broken_zshrc_symlink_is_rejected_without_writing(self):
+        (self.home / ".zshrc").symlink_to(self.home / "missing")
+        result = self.launch("--dry-run")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.home / "missing").exists())
         self.assertEqual(self.commands(), "")
 
     @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")

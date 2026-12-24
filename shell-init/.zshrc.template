@@ -1,0 +1,43 @@
+export ZSH="$HOME/.oh-my-zsh"
+zstyle ':omz:update' mode disabled
+DISABLE_MAGIC_FUNCTIONS=true
+
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+elif [[ -x /usr/local/bin/brew ]]; then
+  eval "$(/usr/local/bin/brew shellenv)"
+fi
+
+typeset -U path
+path=("$HOME/.local/bin" "$HOME/bin" $path)
+export PATH
+
+plugins=(git)
+if [[ -d "${ZSH_CUSTOM:-$ZSH/custom}/plugins/you-should-use" ]]; then
+  plugins+=(you-should-use)
+fi
+[[ -f "$ZSH/oh-my-zsh.sh" ]] && source "$ZSH/oh-my-zsh.sh"
+
+if (( $+commands[mise] )); then
+  eval "$(mise activate zsh)"
+fi
+if (( $+commands[direnv] )); then
+  eval "$(direnv hook zsh)"
+fi
+
+(( $+commands[bat] )) && alias cat=bat
+(( $+commands[kubectl] )) && alias k=kubectl
+(( $+commands[kubecolor] )) && alias kubectl=kubecolor
+(( $+commands[terraform] )) && alias t=terraform
+(( $+commands[terraform-compliance] )) && alias tc=terraform-compliance
+if (( $+commands[jirac] )); then
+  alias jt="jirac issue list --jql 'assignee = currentUser()'"
+  alias jl="jirac issue list"
+  alias jw="jirac tui"
+fi
+(( $+commands[brew] )) && alias bu="brew update && brew upgrade"
+
+# Keep syntax highlighting after other shell hooks.
+if [[ -f "${ZSH_CUSTOM:-$ZSH/custom}/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]]; then
+  source "${ZSH_CUSTOM:-$ZSH/custom}/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+fi

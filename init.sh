@@ -76,7 +76,7 @@ link_config() {
 
 append_line() {
     local line="$1" file="$2"
-    if [[ ! -f "$file" ]] || ! grep -Fqx -- "$line" "$file"; then
+    if [[ ! -f "$file" ]] || ! sed 's/^[[:space:]]*//' "$file" | grep -Fx -- "$line" >/dev/null; then
         printf 'Append to %s: %s\n' "$file" "$line"
         if [[ "$DRY_RUN" == false ]]; then
             mkdir -p "$(dirname "$file")"
@@ -93,7 +93,15 @@ install_mise() {
 
 check_link "$ROOT/nvim" "$CONFIG_HOME/nvim"
 check_link "$ROOT/mise/config.toml" "$CONFIG_HOME/mise/config.toml"
+if [[ -L "$ZSHRC" && ! -e "$ZSHRC" ]] || [[ -e "$ZSHRC" && ! -f "$ZSHRC" ]]; then
+    fail "Invalid Zsh configuration at $ZSHRC. Fix it before retrying."
+fi
 cd "$ROOT"
+
+if [[ ! -e "$ZSHRC" && ! -L "$ZSHRC" ]]; then
+    run mkdir -p "$(dirname "$ZSHRC")"
+    run cp -n "$ROOT/shell-init/.zshrc.template" "$ZSHRC"
+fi
 
 if [[ "$PLATFORM" == macos ]]; then
     if ! command -v brew >/dev/null 2>&1; then

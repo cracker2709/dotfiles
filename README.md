@@ -44,8 +44,12 @@ them aside before retrying. Keep the repository in place because the
 configurations are symlinked. `XDG_CONFIG_HOME`, `ZDOTDIR`, and `ZSH_CUSTOM` are
 respected.
 
-The script does not change your login shell or existing plugin selection.
-Enable the desired plugins in your `.zshrc` and start a new Zsh session.
+If `${ZDOTDIR:-$HOME}/.zshrc` does not exist, the script copies
+`shell-init/.zshrc.template` there. Existing files are not replaced; only missing
+Homebrew, PATH, and mise activation lines are appended. The template includes
+generic aliases and optional tool integrations, without personal settings or
+secrets. The script does not change your login shell or existing plugin selection.
+Start a new Zsh session after initialization.
 Personal backup restoration, terminal/font installation, the full Brewfile
 restore, and gcloud remain manual steps below.
 
