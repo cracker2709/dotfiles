@@ -107,7 +107,7 @@ if [[ "$PLATFORM" == macos ]]; then
     if ! command -v brew >/dev/null 2>&1; then
         run /bin/bash -c 'set -euo pipefail; installer="$(curl -fsSL "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh")"; /bin/bash -c "$installer"'
     fi
-    run brew install neovim git zsh ripgrep fd
+    run brew install neovim git zsh ripgrep fd direnv
     install_mise
     if [[ "$DRY_RUN" == true ]] && ! command -v brew >/dev/null 2>&1; then
         case "$(uname -m)" in
@@ -117,11 +117,11 @@ if [[ "$PLATFORM" == macos ]]; then
     else
         BREW="$(command -v brew)"
     fi
-    append_line "eval \"\$(\"$BREW\" shellenv)\"" "$ZSHRC"
+    append_line "if [[ \"\$OSTYPE\" == darwin* && -x \"$BREW\" ]]; then eval \"\$(\"$BREW\" shellenv)\"; fi" "$ZSHRC"
     NVIM=nvim
 else
     run sudo apt-get update
-    run sudo apt-get install -y git curl zsh ripgrep fd-find build-essential unzip
+    run sudo apt-get install -y git curl zsh ripgrep fd-find build-essential unzip direnv
     run mkdir -p "$HOME/.local/bin"
     if ! command -v fd >/dev/null 2>&1; then
         check_link /usr/bin/fdfind "$HOME/.local/bin/fd"

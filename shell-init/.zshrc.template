@@ -1,22 +1,33 @@
 export ZSH="$HOME/.oh-my-zsh"
 zstyle ':omz:update' mode disabled
 DISABLE_MAGIC_FUNCTIONS=true
+DISABLE_UPDATE_PROMPT=true
 
-if [[ -x /opt/homebrew/bin/brew ]]; then
-  eval "$(/opt/homebrew/bin/brew shellenv)"
-elif [[ -x /usr/local/bin/brew ]]; then
-  eval "$(/usr/local/bin/brew shellenv)"
+if [[ "$OSTYPE" == darwin* ]]; then
+  if [[ -x /opt/homebrew/bin/brew ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  elif [[ -x /usr/local/bin/brew ]]; then
+    eval "$(/usr/local/bin/brew shellenv)"
+  fi
 fi
 
 typeset -U path
 path=("$HOME/.local/bin" "$HOME/bin" $path)
+if [[ "$OSTYPE" == darwin* && -n "$HOMEBREW_PREFIX" && -d "$HOMEBREW_PREFIX/share/google-cloud-sdk/bin" ]]; then
+  path+=("$HOMEBREW_PREFIX/share/google-cloud-sdk/bin")
+fi
 export PATH
 
 plugins=(git)
 if [[ -d "${ZSH_CUSTOM:-$ZSH/custom}/plugins/you-should-use" ]]; then
   plugins+=(you-should-use)
 fi
+[[ -d "$HOME/.zsh_completions" ]] && fpath=("$HOME/.zsh_completions" $fpath)
 [[ -f "$ZSH/oh-my-zsh.sh" ]] && source "$ZSH/oh-my-zsh.sh"
+
+if [[ "$OSTYPE" == darwin* && -n "$HOMEBREW_PREFIX" && -f "$HOMEBREW_PREFIX/opt/spaceship/spaceship.zsh" ]]; then
+  source "$HOMEBREW_PREFIX/opt/spaceship/spaceship.zsh"
+fi
 
 if (( $+commands[mise] )); then
   eval "$(mise activate zsh)"
@@ -24,20 +35,63 @@ fi
 if (( $+commands[direnv] )); then
   eval "$(direnv hook zsh)"
 fi
+if (( $+commands[fnox] )); then
+  eval "$(fnox activate zsh)"
+fi
 
-(( $+commands[bat] )) && alias cat=bat
+if (( $+commands[bat] )); then
+  alias cat=bat
+elif [[ "$OSTYPE" == linux* ]] && (( $+commands[batcat] )); then
+  alias cat=batcat
+fi
 (( $+commands[kubectl] )) && alias k=kubectl
 (( $+commands[kubecolor] )) && alias kubectl=kubecolor
 (( $+commands[terraform] )) && alias t=terraform
 (( $+commands[terraform-compliance] )) && alias tc=terraform-compliance
 if (( $+commands[jirac] )); then
-  alias jt="jirac issue list --jql 'assignee = currentUser()'"
+  alias jt="jirac issue list --jql 'assignee = currentUser() AND status != Done AND status != Discarded'"
   alias jl="jirac issue list"
   alias jw="jirac tui"
 fi
 (( $+commands[brew] )) && alias bu="brew update && brew upgrade"
 
+if (( $+commands[certbot] )); then
+  certbot() {
+    command certbot --config-dir "$HOME/.letsencrypt/config" \
+      --work-dir "$HOME/.letsencrypt/work" --logs-dir "$HOME/.letsencrypt/logs" "$@"
+  }
+fi
+
 # Keep syntax highlighting after other shell hooks.
 if [[ -f "${ZSH_CUSTOM:-$ZSH/custom}/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]]; then
   source "${ZSH_CUSTOM:-$ZSH/custom}/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+fi
+
+if [[ -o interactive && ( "$OSTYPE" == darwin* || "$OSTYPE" == linux* ) ]]; then
+  if [[ "$OSTYPE" == darwin* ]]; then
+    printf '\033[1;36m'
+    command cat <<'EOF'
+  ,ad8888ba,     ad88888ba           8b        d8
+ d8"'    `"8b   d8"     "8b           Y8,    ,8P
+d8'        `8b  Y8,                    `8b  d8'
+88          88  `Y8aaaaa,                Y88P
+88          88    `"""""8b,  aaaaaaaa    d88b
+Y8,        ,8P          `8b  """"""""  ,8P  Y8,
+ Y8a.    .a8P   Y8a     a8P           d8'    `8b
+  `"Y8888Y"'     "Y88888P"           8P        Y8
+EOF
+  else
+    printf '\033[1;32m'
+    command cat <<'EOF'
+88           88
+88           ""
+88
+88           88  8b,dPPYba,   88       88  8b,     ,d8
+88           88  88P'   `"8a  88       88   `Y8, ,8P'
+88           88  88       88  88       88     )888(
+88           88  88       88  "8a,   ,a88   ,d8" "8b,
+88888888888  88  88       88   `"YbbdP'Y8  8P'     `Y8
+EOF
+  fi
+  printf '\033[0m'
 fi

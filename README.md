@@ -31,7 +31,7 @@ On both platforms, mise is installed as a standalone binary in
 `~/.local/bin/mise` using `https://mise.run`, not Homebrew. An existing binary
 at that location is reused; an existing Homebrew installation is not removed.
 
-Both paths install Oh My Zsh and the repository's plugins, add mise activation
+Both paths install direnv, Oh My Zsh and the repository's plugins, add mise activation
 to `~/.zshrc`, link the mise and Neovim configurations, install the tools in
 `mise/config.toml`, and synchronize Lazy.nvim plugins. Review that file before
 running: its configuration is explicitly trusted and all listed tools are
@@ -47,11 +47,31 @@ respected.
 If `${ZDOTDIR:-$HOME}/.zshrc` does not exist, the script copies
 `shell-init/.zshrc.template` there. Existing files are not replaced; only missing
 Homebrew, PATH, and mise activation lines are appended. The template includes
-generic aliases and optional tool integrations, without personal settings or
-secrets. The script does not change your login shell or existing plugin selection.
+generic aliases and optional tool integrations (including Spaceship and fnox
+when installed), without personal settings or secrets. The script does not
+change your login shell or existing plugin selection.
+The Zsh template loads Homebrew, its Spaceship theme, and its Google Cloud SDK
+path on macOS when present. On Ubuntu/Debian, it also recognizes `batcat` as
+the distribution's `bat` command. System certificate settings remain unchanged.
 Start a new Zsh session after initialization.
 Personal backup restoration, terminal/font installation, the full Brewfile
 restore, and gcloud remain manual steps below.
+
+## Manual Zsh configuration
+
+From the repository root, generate a Git-ignored `.zshrc` and copy it without
+overwriting an existing file:
+
+```sh
+cp -n shell-init/.zshrc.template .zshrc
+mkdir -p "${ZDOTDIR:-$HOME}"
+cp -n .zshrc "${ZDOTDIR:-$HOME}/.zshrc"
+```
+
+Install Oh My Zsh and the desired optional tools separately, then start a new
+Zsh session. If `.zshrc` already exists, back it up or merge the changes
+manually. The versioned template is the source for `init.sh`; regenerate the
+ignored repository copy after changing the template.
 
 ## macOS setup
 

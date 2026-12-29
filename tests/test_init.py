@@ -106,9 +106,10 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
                 self.assertEqual(list(self.home.iterdir()), [])
                 expected = "brew install" if operating_system == "Darwin" else "apt-get"
                 self.assertIn(expected, result.stdout)
+                self.assertIn("direnv", result.stdout)
                 self.assertIn("https://mise.run", result.stdout)
                 self.assertNotIn("brew install mise", result.stdout)
-                self.assertIn(".zshrc.template", result.stdout)
+                self.assertIn(str(self.repository / "shell-init/.zshrc.template"), result.stdout)
 
     def test_debian_is_supported_but_other_distributions_are_rejected(self):
         self.environment["TEST_OS"] = "Linux"
