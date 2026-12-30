@@ -18,6 +18,34 @@ if [[ "$OSTYPE" == darwin* && -n "$HOMEBREW_PREFIX" && -d "$HOMEBREW_PREFIX/shar
 fi
 export PATH
 
+# Cloud & authentication
+export USE_GKE_GCLOUD_AUTH_PLUGIN=True
+export UV_EXTRA_INDEX_URL="https://oauth2accesstoken@europe-python.pkg.dev/cpe-common-xix9/python/simple/"
+export UV_KEYRING_PROVIDER=subprocess
+[[ -t 0 ]] && export GPG_TTY="$(tty)"
+export UV_SYSTEM_CERTS=1
+
+TMP_CERT=""
+if [[ "$OSTYPE" == darwin* ]] && (( $+commands[security] )); then
+  TMP_CERT="$HOME/.mac-ca-roots.pem"
+  security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain >! "$TMP_CERT"
+  security find-certificate -a -p /Library/Keychains/System.keychain >> "$TMP_CERT"
+elif [[ "$OSTYPE" == linux* ]]; then
+  for TMP_CERT in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+    [[ -r "$TMP_CERT" ]] && break
+  done
+  [[ -r "$TMP_CERT" ]] || TMP_CERT=""
+fi
+
+if [[ -n "$TMP_CERT" ]]; then
+  export SSL_CERT_FILE="$TMP_CERT"
+  export REQUESTS_CA_BUNDLE="$TMP_CERT"
+  export NODE_EXTRA_CA_CERTS="$TMP_CERT"
+  export BUNDLED_CA_CERT_FILE="$TMP_CERT"
+fi
+
+[[ -f "$HOME/.config/secrets.env" ]] && source "$HOME/.config/secrets.env"
+
 plugins=(git)
 if [[ -d "${ZSH_CUSTOM:-$ZSH/custom}/plugins/you-should-use" ]]; then
   plugins+=(you-should-use)
@@ -44,6 +72,8 @@ if (( $+commands[bat] )); then
 elif [[ "$OSTYPE" == linux* ]] && (( $+commands[batcat] )); then
   alias cat=batcat
 fi
+alias persogit='cp ~/.gitconfig_perso ~/.gitconfig'
+alias workgit='cp ~/.gitconfig_work ~/.gitconfig'
 (( $+commands[kubectl] )) && alias k=kubectl
 (( $+commands[kubecolor] )) && alias kubectl=kubecolor
 (( $+commands[terraform] )) && alias t=terraform
@@ -53,7 +83,10 @@ if (( $+commands[jirac] )); then
   alias jl="jirac issue list"
   alias jw="jirac tui"
 fi
-(( $+commands[brew] )) && alias bu="brew update && brew upgrade"
+(( $+commands[brew] )) && alias bu="brew update && brew upgrade -y"
+if [[ "$OSTYPE" == linux* ]] && (( $+commands[apt] )); then
+  alias upd='sudo apt update && sudo apt upgrade -y'
+fi
 
 if (( $+commands[certbot] )); then
   certbot() {

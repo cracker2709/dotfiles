@@ -78,7 +78,7 @@ class ZshrcTests(unittest.TestCase):
                 .replace("/usr/local/bin/brew", f"{home}/missing-brew")
             )
             for tool in (
-                "bat", "kubectl", "kubecolor", "terraform",
+                "apt", "bat", "kubectl", "kubecolor", "terraform",
                 "terraform-compliance", "jirac", "brew",
             ):
                 executable = directory / tool
@@ -87,15 +87,21 @@ class ZshrcTests(unittest.TestCase):
             result = subprocess.run(
                 [
                     shutil.which("zsh"), "-f", "-c",
-                    'source "$1" || exit; '
+                    'OSTYPE=linux-gnu; source "$1" || exit; '
                     '[[ "$aliases[cat]" == bat && "$aliases[k]" == kubectl '
                     '&& "$aliases[kubectl]" == kubecolor '
                     '&& "$aliases[t]" == terraform '
                     '&& "$aliases[tc]" == terraform-compliance '
+                    '&& "$aliases[sso]" == "~/scripts/aws-sso.sh" '
+                    '&& "$aliases[prodvault]" == "~/.local/bin/vaultprod" '
+                    '&& "$aliases[persogit]" == "cp ~/.gitconfig_perso ~/.gitconfig" '
+                    '&& "$aliases[workgit]" == "cp ~/.gitconfig_work ~/.gitconfig" '
+                    '&& "$aliases[cloud]" == "~/.local/bin/cloud.zsh" '
                     '&& "$aliases[jl]" == "jirac issue list" '
                     '&& "$aliases[jw]" == "jirac tui" '
                     '&& "$aliases[jt]" == *"assignee = currentUser()"* '
-                    '&& "$aliases[bu]" == "brew update && brew upgrade" ]]',
+                    '&& "$aliases[bu]" == "brew update && brew upgrade -y" '
+                    '&& "$aliases[upd]" == "sudo apt update && sudo apt upgrade -y" ]]',
                     "zsh", str(template),
                 ],
                 cwd=home,
@@ -127,11 +133,20 @@ class ZshrcTests(unittest.TestCase):
             jirac = directory / "jirac"
             jirac.write_text("#!/bin/sh\nexit 0\n")
             jirac.chmod(0o755)
+            security = directory / "security"
+            security.write_text("#!/bin/sh\nprintf 'test-certificate\\n'\n")
+            security.chmod(0o755)
+            secrets = directory / ".config/secrets.env"
+            secrets.parent.mkdir()
+            secrets.write_text("export SECRETS_ENV_LOADED=1\n")
             result = subprocess.run(
                 [
                     shutil.which("zsh"), "-f", "-c",
                     'OSTYPE=darwin; source "$1" || exit; '
                     '[[ "$SPACESHIP_LOADED" == 1 && "$FNOX_LOADED" == 1 ]] || exit 1; '
+                    '[[ "$UV_SYSTEM_CERTS" == 1 && "$SECRETS_ENV_LOADED" == 1 '
+                    '&& "$SSL_CERT_FILE" == "$HOME/.mac-ca-roots.pem" ]] || exit 1; '
+                    '[[ "$(command cat "$SSL_CERT_FILE")" == $\'test-certificate\\ntest-certificate\' ]] || exit 1; '
                     '[[ "$aliases[jt]" == *"status != Done AND status != Discarded"* ]] || exit 1; '
                     'certbot renew',
                     "zsh", str(template),
@@ -174,7 +189,12 @@ class ZshrcTests(unittest.TestCase):
             cloud_bin.mkdir(parents=True)
             for platform, checks in (
                 ("darwin", '[[ "$BREW_LOADED" == 1 && "${path[(Ie)$HOME/share/google-cloud-sdk/bin]}" != 0 && -z "$aliases[cat]" ]]'),
-                ("linux-gnu", '[[ -z "$BREW_LOADED" && "${path[(Ie)$HOME/share/google-cloud-sdk/bin]}" == 0 && "$aliases[cat]" == batcat ]]'),
+                ("linux-gnu",
+                 '[[ -z "$BREW_LOADED" && "${path[(Ie)$HOME/share/google-cloud-sdk/bin]}" == 0 '
+                 '&& "$aliases[cat]" == batcat && "$UV_SYSTEM_CERTS" == 1 ]] && '
+                 '[[ -z "$SSL_CERT_FILE" || "$SSL_CERT_FILE" == /etc/ssl/certs/ca-certificates.crt '
+                 '|| "$SSL_CERT_FILE" == /etc/pki/tls/certs/ca-bundle.crt '
+                 '|| "$SSL_CERT_FILE" == /etc/ssl/cert.pem ]]'),
             ):
                 with self.subTest(platform=platform):
                     result = subprocess.run(

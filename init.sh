@@ -56,6 +56,8 @@ fi
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 ZSHRC="${ZDOTDIR:-$HOME}/.zshrc"
+ZSHRC_HOME="$HOME/.zshrc"
+ZSHRC_TEST="$HOME/.zshrc-test"
 export PATH="$HOME/.local/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 check_link() {
@@ -172,8 +174,29 @@ run mise install
 link_config "$ROOT/nvim" "$CONFIG_HOME/nvim"
 run "$NVIM" --headless "+Lazy! sync" +qa
 
+if [[ ! -e "$ROOT/.zshrc" && ! -L "$ROOT/.zshrc" ]]; then
+    run cp -n "$ROOT/shell-init/.zshrc.template" "$ROOT/.zshrc"
+fi
+if [[ -e "$ZSHRC_TEST" || -L "$ZSHRC_TEST" ]]; then
+    [[ -L "$ZSHRC_TEST" && "$(readlink "$ZSHRC_TEST")" == "$ROOT/.zshrc" ]] ||
+        fail "Existing file at $ZSHRC_TEST. Move it aside before retrying."
+else
+    run ln -s "$ROOT/.zshrc" "$ZSHRC_TEST"
+fi
+
 if [[ "$DRY_RUN" == true ]]; then
+    printf 'Would prompt to replace %s with the tested dotfiles configuration.\n' "$ZSHRC_HOME"
     printf 'Preview complete. No installation or configuration changes were made.\n'
 else
+    if read -r -p "Replace $ZSHRC_HOME with the tested dotfiles configuration? [y/N] " answer &&
+        [[ "$answer" =~ ^[Yy]$ ]]; then
+        [[ ! -d "$ZSHRC_HOME" || -L "$ZSHRC_HOME" ]] ||
+            fail "Cannot replace directory at $ZSHRC_HOME."
+        run rm -f "$ZSHRC_HOME"
+        run mv "$ZSHRC_TEST" "$ZSHRC_HOME"
+        printf 'Promoted tested configuration to %s.\n' "$ZSHRC_HOME"
+    else
+        printf 'Keeping %s; test link remains at %s.\n' "$ZSHRC_HOME" "$ZSHRC_TEST"
+    fi
     printf 'Initialization complete. Start a new Zsh session, open nvim, and run :checkhealth.\n'
 fi

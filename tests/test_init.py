@@ -82,11 +82,12 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
             "TEST_MISE_BINARY": str(self.bin / "mise"),
         }
 
-    def launch(self, *arguments):
+    def launch(self, *arguments, input=None):
         return subprocess.run(
             ["/bin/bash", str(self.script), *arguments],
             cwd=self.directory,
             env=self.environment,
+            input=input,
             text=True,
             capture_output=True,
             timeout=20,
@@ -152,6 +153,27 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
         self.assertFalse((self.home / ".zshrc").exists())
         self.assertEqual(self.launch().returncode, 0)
         self.assertEqual((destination / ".zshrc").read_text(), config)
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_zshrc_test_link_is_promoted_only_after_confirmation(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        zdotdir = self.home / "zsh"
+        self.environment["ZDOTDIR"] = str(zdotdir)
+        result = self.launch(input="n\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        test_link = self.home / ".zshrc-test"
+        zshrc = self.home / ".zshrc"
+        dotfiles_zshrc = self.repository / ".zshrc"
+        self.assertTrue(test_link.is_symlink())
+        self.assertEqual(test_link.resolve(), dotfiles_zshrc)
+        self.assertTrue((zdotdir / ".zshrc").is_file())
+
+        result = self.launch(input="y\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(test_link.exists())
+        self.assertTrue(zshrc.is_symlink())
+        self.assertEqual(zshrc.resolve(), dotfiles_zshrc)
+        self.assertTrue((zdotdir / ".zshrc").is_file())
 
     @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
     def test_existing_zshrc_is_not_replaced(self):
