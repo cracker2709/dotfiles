@@ -86,6 +86,8 @@ fi
 (( $+commands[brew] )) && alias bu="brew update && brew upgrade -y"
 if [[ "$OSTYPE" == linux* ]] && (( $+commands[apt] )); then
   alias upd='sudo apt update && sudo apt upgrade -y'
+elif [[ "$OSTYPE" == linux* ]] && (( $+commands[apk] )); then
+  alias upd='sudo apk update && sudo apk upgrade'
 fi
 
 if (( $+commands[certbot] )); then
@@ -115,7 +117,67 @@ Y8,        ,8P          `8b  """"""""  ,8P  Y8,
 EOF
   else
     printf '\033[1;32m'
-    command cat <<'EOF'
+    _banner_os_id=""
+    if [[ -r /etc/os-release ]]; then
+      while IFS='=' read -r _banner_os_key _banner_os_value; do
+        if [[ "$_banner_os_key" == ID ]]; then
+          _banner_os_id="${_banner_os_value//\"/}"
+          _banner_os_id="${_banner_os_id//\'/}"
+          break
+        fi
+      done < /etc/os-release
+    fi
+    case "$_banner_os_id" in
+      alpine)
+      command cat <<'EOF'
+   db     88        888888ba   88888888  88b    88  88888888
+  d88b    88        88    `8b     88     888b   88  88
+ d8'`8b   88        88    a8P     88     88`8b  88  88
+d8'  `8b  88        88aaaa8P'     88     88 `8b 88  88aaaa
+88aaaa88  88        88"""""       88     88  `8b88  88""""
+88""""88  88        88            88     88   `888  88
+88    88  88        88            88     88    `88  88
+88    88  88888888  88         88888888  88     `8  88888888
+EOF
+      ;;
+      debian)
+      command cat <<'EOF'
+888888ba   88888888  888888ba   88888888     db     88b    88
+88    `8b  88        88    `8b     88       d88b    888b   88
+88     88  88        88    a8P     88      d8'`8b   88`8b  88
+88     88  88aaaa    88aaaa8P'     88     d8'  `8b  88 `8b 88
+88     88  88""""    88""""8b,     88     88aaaa88  88  `8b88
+88     88  88        88    `8b     88     88""""88  88   `888
+88    a8P  88        88    a8P     88     88    88  88    `88
+8888888P'  88888888  8888888P'  88888888  88    88  88     `8
+EOF
+      ;;
+      ubuntu)
+      command cat <<'EOF'
+88    88  888888ba   88    88  88b    88  8888888888  88    88
+88    88  88    `8b  88    88  888b   88      88      88    88
+88    88  88    a8P  88    88  88`8b  88      88      88    88
+88    88  88aaaa8P'  88    88  88 `8b 88      88      88    88
+88    88  88""""8b,  88    88  88  `8b88      88      88    88
+88    88  88    `8b  88    88  88   `888      88      88    88
+Y8a  a8P  88    a8P  Y8a  a8P  88    `88      88      Y8a  a8P
+ `Y88Y'   8888888P'   `Y88Y'   88     `8      88       `Y88Y'
+EOF
+      ;;
+      pop)
+      command cat <<'EOF'
+888888ba     ,ad8888ba,    888888ba   88      ,ad8888ba,     ad88888ba
+88    `8b   d8"'    `"8b   88    `8b  88     d8"'    `"8b   d8"     "8b
+88    a8P  d8'        `8b  88    a8P  88    d8'        `8b  Y8,
+88aaaa8P'  88          88  88aaaa8P'  88    88          88  `Y8aaaaa,
+88"""""    88          88  88"""""    88    88          88    `"""""8b,
+88         Y8,        ,8P  88         ""    Y8,        ,8P          `8b
+88          Y8a.    .a8P   88         88     Y8a.    .a8P   Y8a     a8P
+88           `"Y8888Y"'    88         88      `"Y8888Y"'     "Y88888P"
+EOF
+      ;;
+      *)
+      command cat <<'EOF'
 88           88
 88           ""
 88
@@ -125,6 +187,9 @@ EOF
 88           88  88       88  "8a,   ,a88   ,d8" "8b,
 88888888888  88  88       88   `"YbbdP'Y8  8P'     `Y8
 EOF
+      ;;
+    esac
+    unset _banner_os_id _banner_os_key _banner_os_value
   fi
   printf '\033[0m'
 fi

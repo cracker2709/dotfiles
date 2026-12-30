@@ -13,10 +13,12 @@ class ZshrcTests(unittest.TestCase):
     def test_banner_matches_platform_in_interactive_shells(self):
         with tempfile.TemporaryDirectory() as home:
             template = Path(home) / ".zshrc"
+            (Path(home) / "cat").symlink_to("/bin/cat")
             template.write_text(
                 TEMPLATE.read_text()
                 .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
                 .replace("/usr/local/bin/brew", f"{home}/missing-brew")
+                .replace("/etc/os-release", f"{home}/missing-os-release")
             )
             for platform in ("darwin", "linux-gnu", "freebsd"):
                 for interactive in (False, True):
@@ -27,7 +29,7 @@ class ZshrcTests(unittest.TestCase):
                         result = subprocess.run(
                             arguments + ["-c", f'OSTYPE={platform}; source "$1"', "zsh", str(template)],
                             cwd=home,
-                            env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                            env={"HOME": home, "PATH": home, "TERM": "dumb"},
                             text=True, capture_output=True, timeout=20,
                         )
                         self.assertEqual(result.returncode, 0, result.stderr)
@@ -39,6 +41,36 @@ class ZshrcTests(unittest.TestCase):
                             self.assertTrue(result.stdout.endswith("\033[0m"))
                         else:
                             self.assertEqual(result.stdout, "")
+
+    def test_linux_banner_uses_os_release(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            (directory / "cat").symlink_to("/bin/cat")
+            release = directory / "os-release"
+            template = directory / ".zshrc"
+            template.write_text(TEMPLATE.read_text().replace("/etc/os-release", str(release)))
+            for manager in ("apt", "apk"):
+                executable = directory / manager
+                executable.write_text("#!/bin/sh\nexit 0\n")
+                executable.chmod(0o755)
+            for os_release, banner in (
+                ("ID=alpine\n", "   db     88        888888ba"),
+                ('ID="debian"\n', "888888ba   88888888  888888ba"),
+                ("ID='ubuntu'\n", "88    88  888888ba   88    88"),
+                ('ID=pop\nID_LIKE="ubuntu debian"\n', "888888ba     ,ad8888ba,"),
+                ("ID=fedora\n", "88888888888"),
+                ("NAME=unknown\n", "88888888888"),
+            ):
+                with self.subTest(os_release=os_release):
+                    release.write_text(os_release)
+                    result = subprocess.run(
+                        [shutil.which("zsh"), "-f", "-i", "-c",
+                         'OSTYPE=linux-gnu; source "$1"', "zsh", str(template)],
+                        cwd=home, env={"HOME": home, "PATH": home, "TERM": "dumb"},
+                        text=True, capture_output=True, timeout=20,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(banner, result.stdout)
 
     def test_template_loads_without_optional_tools_and_deduplicates_path(self):
         with tempfile.TemporaryDirectory() as home:
@@ -109,6 +141,24 @@ class ZshrcTests(unittest.TestCase):
                 text=True,
                 capture_output=True,
                 timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_alpine_update_alias(self):
+        with tempfile.TemporaryDirectory() as home:
+            apk = Path(home) / "apk"
+            apk.write_text("#!/bin/sh\nexit 0\n")
+            apk.chmod(0o755)
+            result = subprocess.run(
+                [
+                    shutil.which("zsh"), "-f", "-c",
+                    'OSTYPE=linux-musl; source "$1" || exit; '
+                    '[[ "$aliases[upd]" == "sudo apk update && sudo apk upgrade" ]]',
+                    "zsh", str(TEMPLATE),
+                ],
+                cwd=home,
+                env={"HOME": home, "PATH": home, "TERM": "dumb"},
+                text=True, capture_output=True, timeout=20,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
 

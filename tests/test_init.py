@@ -122,6 +122,30 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
         self.assertIn("Unsupported Linux distribution", result.stderr)
         self.assertEqual(self.commands(), "")
 
+    def test_alpine_dry_run_uses_apk_and_distribution_neovim(self):
+        self.environment["TEST_OS"] = "Linux"
+        self.release.write_text("ID=alpine\n")
+        (self.bin / "fd").unlink()
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("sudo apk add git curl zsh ripgrep fd build-base unzip direnv neovim", result.stdout)
+        self.assertNotIn("apt-get", result.stdout)
+        self.assertNotIn("fdfind", result.stdout)
+        self.assertNotIn("mise install neovim@latest", result.stdout)
+        self.assertEqual(self.commands(), "")
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_alpine_initialization_uses_apk_and_neovim(self):
+        self.environment["TEST_OS"] = "Linux"
+        self.release.write_text("ID=alpine\n")
+        (self.home / ".oh-my-zsh").mkdir()
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("sudo apk add git curl zsh ripgrep fd build-base unzip direnv neovim", self.commands())
+        self.assertIn("nvim --headless +Lazy! sync +qa", self.commands())
+        self.assertNotIn("mise install neovim@latest", self.commands())
+
     def test_unsupported_os_and_bad_arguments_do_not_install(self):
         self.environment["TEST_OS"] = "FreeBSD"
         self.assertNotEqual(self.launch("--dry-run").returncode, 0)
@@ -155,11 +179,6 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
         test_link.write_text("old test\n")
         (self.repository / ".zshrc").mkdir()
 
-        rejected = self.launch(input="n\n")
-        self.assertNotEqual(rejected.returncode, 0)
-        self.assertTrue((nvim / "init.lua").is_file())
-        self.assertEqual(self.commands(), "")
-
         result = self.launch(input="y\ny\ny\ny\ny\ny\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(nvim.resolve(), self.repository / "nvim")
@@ -172,6 +191,53 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
         self.assertTrue(any((backup / ".zshrc").is_symlink() for backup in backups))
         self.assertEqual(next(self.home.glob(".zshrc-test.backup.*")).joinpath(".zshrc-test").read_text(), "old test\n")
         self.assertTrue(next(self.repository.glob(".zshrc.backup.*")).joinpath(".zshrc").is_dir())
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_refusing_neovim_replacement_preserves_it_and_continues(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        nvim = self.home / ".config/nvim"
+        nvim.mkdir(parents=True)
+        (nvim / "init.lua").write_text("-- keep me\n")
+        result = self.launch(input="n\nn\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((nvim / "init.lua").read_text(), "-- keep me\n")
+        self.assertTrue((self.home / ".config/mise/config.toml").is_symlink())
+        self.assertIn("mise install", self.commands())
+        self.assertNotIn("--headless", self.commands())
+        self.assertIn("Initialization complete with skipped steps", result.stdout)
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_refusing_mise_and_test_link_preserves_them_and_continues(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        mise = self.home / ".config/mise/config.toml"
+        mise.parent.mkdir(parents=True)
+        mise.write_text("old config\n")
+        test_link = self.home / ".zshrc-test"
+        test_link.write_text("keep test\n")
+        result = self.launch(input="n\nn\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(mise.read_text(), "old config\n")
+        self.assertEqual(test_link.read_text(), "keep test\n")
+        self.assertNotIn("mise trust", self.commands())
+        self.assertNotIn("mise install", self.commands())
+        self.assertIn("--headless +Lazy! sync +qa", self.commands())
+        self.assertFalse((self.home / ".zshrc").is_symlink())
+        self.assertIn("Initialization complete with skipped steps", result.stdout)
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_refusing_invalid_zsh_configurations_preserves_them(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        zshrc = self.home / ".zshrc"
+        zshrc.symlink_to(self.home / "missing")
+        (self.repository / ".zshrc").mkdir()
+        result = self.launch(input="n\nn\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(zshrc.is_symlink())
+        self.assertFalse((self.home / "missing").exists())
+        self.assertTrue((self.repository / ".zshrc").is_dir())
+        self.assertFalse((self.home / ".zshrc-test").exists())
+        self.assertIn("--headless +Lazy! sync +qa", self.commands())
+        self.assertIn("Initialization complete with skipped steps", result.stdout)
 
     @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
     def test_zshrc_template_is_copied_to_zdotdir_without_duplicate_activation(self):

@@ -2,7 +2,8 @@
 
 ## Prerequisites
 
-- macOS or Linux
+- macOS, Ubuntu, Debian, or Alpine Linux
+- `bash` and `sudo` (install and configure them first on Alpine)
 - `git`
 - `zsh`
 
@@ -19,7 +20,7 @@ bash init.sh --dry-run
 bash init.sh
 ```
 
-The script detects macOS using `uname` and Ubuntu/Debian using
+The script detects macOS using `uname` and Ubuntu/Debian/Alpine using
 `/etc/os-release`. Other operating systems and Linux distributions are
 rejected before installation. `--dry-run` prints the planned actions without
 installing packages, downloading files, or modifying configuration.
@@ -27,22 +28,24 @@ installing packages, downloading files, or modifying configuration.
 On macOS, it installs Homebrew if needed, then Neovim and shell prerequisites
 through Homebrew. On Ubuntu/Debian, it installs prerequisites with `apt-get`
 and the latest Neovim through mise to avoid outdated distribution packages.
-On both platforms, mise is installed as a standalone binary in
+On Alpine, it uses `apk` for prerequisites and Neovim. Use an Alpine release
+with a Neovim version compatible with the LazyVim configuration. Tools installed
+by mise may require additional compatibility work on Alpine's musl libc.
+On all platforms, mise is installed as a standalone binary in
 `~/.local/bin/mise` using `https://mise.run`, not Homebrew. An existing binary
 at that location is reused; an existing Homebrew installation is not removed.
 
-Both paths install direnv, Oh My Zsh and the repository's plugins, add mise activation
+All paths install direnv, Oh My Zsh and the repository's plugins, add mise activation
 to `~/.zshrc`, link the mise and Neovim configurations, install the tools in
 `mise/config.toml`, and synchronize Lazy.nvim plugins. Review that file before
 running: its configuration is explicitly trusted and all listed tools are
 installed. Internet access and administrator privileges for package installation
 are required.
 
-Existing mise or Neovim configurations are never overwritten. If they are not
-already linked to this repository, initialization stops: back them up and move
-them aside before retrying. Keep the repository in place because the
-configurations are symlinked. `XDG_CONFIG_HOME`, `ZDOTDIR`, and `ZSH_CUSTOM` are
-respected.
+When an existing configuration conflicts, the script asks before backing it up
+and replacing it. Answering no preserves it, skips its related setup, and
+continues. Keep the repository in place because the configurations are
+symlinked. `XDG_CONFIG_HOME`, `ZDOTDIR`, and `ZSH_CUSTOM` are respected.
 
 If `${ZDOTDIR:-$HOME}/.zshrc` does not exist, the script copies
 `shell-init/.zshrc.template` there. Existing files are not replaced automatically;

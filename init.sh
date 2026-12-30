@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 DRY_RUN=false
+SKIPPED=false
 
 usage() {
     printf 'Usage: bash %s [--dry-run | --help]\n' "$ROOT/init.sh"
@@ -42,11 +43,11 @@ case "$(uname -s)" in
             fi
         done < /etc/os-release
         case "$DISTRIBUTION" in
-            ubuntu|debian) PLATFORM=linux ;;
-            *) fail "Unsupported Linux distribution: ${DISTRIBUTION:-unknown}. Supported: Ubuntu and Debian." ;;
+            ubuntu|debian|alpine) PLATFORM=linux ;;
+            *) fail "Unsupported Linux distribution: ${DISTRIBUTION:-unknown}. Supported: Ubuntu, Debian and Alpine." ;;
         esac
         ;;
-    *) fail "Unsupported operating system. Supported: macOS, Ubuntu and Debian." ;;
+    *) fail "Unsupported operating system. Supported: macOS, Ubuntu, Debian and Alpine." ;;
 esac
 
 printf 'Detected: %s\n' "${DISTRIBUTION:-macOS}"
@@ -66,11 +67,13 @@ resolve_conflict() {
         printf 'Would prompt to back up and replace %s.\n' "$destination"
     elif read -r -p "Back up and replace $destination? [y/N] " answer &&
         [[ "$answer" =~ ^[Yy]$ ]]; then
-        backup="$(mktemp -d "${destination}.backup.XXXXXXXX")"
-        mv "$destination" "$backup/"
+        backup="$(mktemp -d "${destination}.backup.XXXXXXXX")" || fail "Could not create backup for $destination."
+        mv "$destination" "$backup/" || fail "Could not back up $destination."
         printf 'Backed up %s to %s/\n' "$destination" "$backup"
     else
-        fail "Existing configuration at $destination was not replaced."
+        printf 'Keeping %s; skipping related setup.\n' "$destination"
+        SKIPPED=true
+        return 1
     fi
 }
 
@@ -107,10 +110,14 @@ install_mise() {
     fi
 }
 
-check_link "$ROOT/nvim" "$CONFIG_HOME/nvim"
-check_link "$ROOT/mise/config.toml" "$CONFIG_HOME/mise/config.toml"
+NVIM_CONFIG=true
+MISE_CONFIG=true
+ZSHRC_AVAILABLE=true
+ZSH_TEST_READY=true
+check_link "$ROOT/nvim" "$CONFIG_HOME/nvim" || NVIM_CONFIG=false
+check_link "$ROOT/mise/config.toml" "$CONFIG_HOME/mise/config.toml" || MISE_CONFIG=false
 if [[ -L "$ZSHRC" && ! -e "$ZSHRC" ]] || [[ -e "$ZSHRC" && ! -f "$ZSHRC" ]]; then
-    resolve_conflict "$ZSHRC"
+    resolve_conflict "$ZSHRC" || ZSHRC_AVAILABLE=false
 fi
 cd "$ROOT"
 
@@ -133,26 +140,36 @@ if [[ "$PLATFORM" == macos ]]; then
     else
         BREW="$(command -v brew)"
     fi
-    append_line "if [[ \"\$OSTYPE\" == darwin* && -x \"$BREW\" ]]; then eval \"\$(\"$BREW\" shellenv)\"; fi" "$ZSHRC"
+    if [[ "$ZSHRC_AVAILABLE" == true ]]; then
+        append_line "if [[ \"\$OSTYPE\" == darwin* && -x \"$BREW\" ]]; then eval \"\$(\"$BREW\" shellenv)\"; fi" "$ZSHRC"
+    fi
     NVIM=nvim
 else
-    run sudo apt-get update
-    run sudo apt-get install -y git curl zsh ripgrep fd-find build-essential unzip direnv
-    run mkdir -p "$HOME/.local/bin"
-    if ! command -v fd >/dev/null 2>&1; then
-        check_link /usr/bin/fdfind "$HOME/.local/bin/fd"
-        link_config /usr/bin/fdfind "$HOME/.local/bin/fd"
-    fi
-    install_mise
-    # Distribution packages can be too old for this LazyVim configuration.
-    run mise install neovim@latest
-    if [[ "$DRY_RUN" == true ]]; then
-        NVIM="$HOME/.local/bin/nvim"
-        printf 'Link %s to the Neovim binary returned by mise where neovim@latest.\n' "$NVIM"
+    if [[ "$DISTRIBUTION" == alpine ]]; then
+        run sudo apk add git curl zsh ripgrep fd build-base unzip direnv neovim
+        install_mise
+        NVIM=nvim
     else
-        NVIM="$(mise where neovim@latest)/bin/nvim"
-        check_link "$NVIM" "$HOME/.local/bin/nvim"
-        link_config "$NVIM" "$HOME/.local/bin/nvim"
+        run sudo apt-get update
+        run sudo apt-get install -y git curl zsh ripgrep fd-find build-essential unzip direnv
+        run mkdir -p "$HOME/.local/bin"
+        if ! command -v fd >/dev/null 2>&1; then
+            if check_link /usr/bin/fdfind "$HOME/.local/bin/fd"; then
+                link_config /usr/bin/fdfind "$HOME/.local/bin/fd"
+            fi
+        fi
+        install_mise
+        # Distribution packages can be too old for this LazyVim configuration.
+        run mise install neovim@latest
+        if [[ "$DRY_RUN" == true ]]; then
+            NVIM="$HOME/.local/bin/nvim"
+            printf 'Link %s to the Neovim binary returned by mise where neovim@latest.\n' "$NVIM"
+        else
+            NVIM="$(mise where neovim@latest)/bin/nvim"
+            if check_link "$NVIM" "$HOME/.local/bin/nvim"; then
+                link_config "$NVIM" "$HOME/.local/bin/nvim"
+            fi
+        fi
     fi
 fi
 
@@ -176,42 +193,59 @@ install_plugin zsh-syntax-highlighting "https://github.com/zsh-users/zsh-syntax-
 install_plugin fast-syntax-highlighting "https://github.com/zdharma-continuum/fast-syntax-highlighting.git"
 install_plugin zsh-autocomplete "https://github.com/marlonrichert/zsh-autocomplete.git"
 
-# These expressions must expand in the future Zsh session, not during setup.
-# shellcheck disable=SC2016
-append_line 'export PATH="$HOME/.local/bin:$PATH"' "$ZSHRC"
-# shellcheck disable=SC2016
-append_line 'eval "$(mise activate zsh)"' "$ZSHRC"
+if [[ "$ZSHRC_AVAILABLE" == true ]]; then
+    # These expressions must expand in the future Zsh session, not during setup.
+    # shellcheck disable=SC2016
+    append_line 'export PATH="$HOME/.local/bin:$PATH"' "$ZSHRC"
+    # shellcheck disable=SC2016
+    append_line 'eval "$(mise activate zsh)"' "$ZSHRC"
+fi
 
-link_config "$ROOT/mise/config.toml" "$CONFIG_HOME/mise/config.toml"
-run mise trust "$CONFIG_HOME/mise/config.toml"
-run mise install
-link_config "$ROOT/nvim" "$CONFIG_HOME/nvim"
-run "$NVIM" --headless "+Lazy! sync" +qa
+if [[ "$MISE_CONFIG" == true ]]; then
+    link_config "$ROOT/mise/config.toml" "$CONFIG_HOME/mise/config.toml"
+    run mise trust "$CONFIG_HOME/mise/config.toml"
+    run mise install
+fi
+if [[ "$NVIM_CONFIG" == true ]]; then
+    link_config "$ROOT/nvim" "$CONFIG_HOME/nvim"
+    run "$NVIM" --headless "+Lazy! sync" +qa
+fi
 
 if [[ -L "$ROOT/.zshrc" && ! -e "$ROOT/.zshrc" ]] || [[ -e "$ROOT/.zshrc" && ! -f "$ROOT/.zshrc" ]]; then
-    resolve_conflict "$ROOT/.zshrc"
+    resolve_conflict "$ROOT/.zshrc" || ZSH_TEST_READY=false
 fi
-if [[ ! -e "$ROOT/.zshrc" && ! -L "$ROOT/.zshrc" ]]; then
-    run cp -n "$ROOT/shell-init/.zshrc.template" "$ROOT/.zshrc"
+if [[ "$ZSH_TEST_READY" == true ]]; then
+    if [[ ! -e "$ROOT/.zshrc" && ! -L "$ROOT/.zshrc" ]]; then
+        run cp -n "$ROOT/shell-init/.zshrc.template" "$ROOT/.zshrc"
+    fi
+    if check_link "$ROOT/.zshrc" "$ZSHRC_TEST"; then
+        link_config "$ROOT/.zshrc" "$ZSHRC_TEST"
+    else
+        ZSH_TEST_READY=false
+    fi
 fi
-check_link "$ROOT/.zshrc" "$ZSHRC_TEST"
-link_config "$ROOT/.zshrc" "$ZSHRC_TEST"
 
 if [[ "$DRY_RUN" == true ]]; then
     printf 'Would prompt to replace %s with the tested dotfiles configuration.\n' "$ZSHRC_HOME"
     printf 'Preview complete. No installation or configuration changes were made.\n'
 else
-    if read -r -p "Replace $ZSHRC_HOME with the tested dotfiles configuration? [y/N] " answer &&
-        [[ "$answer" =~ ^[Yy]$ ]]; then
-        if [[ -e "$ZSHRC_HOME" || -L "$ZSHRC_HOME" ]]; then
-            backup="$(mktemp -d "${ZSHRC_HOME}.backup.XXXXXXXX")"
-            run mv "$ZSHRC_HOME" "$backup/"
-            printf 'Backed up %s to %s/\n' "$ZSHRC_HOME" "$backup"
+    if [[ "$ZSH_TEST_READY" == true && ( "$ZSHRC_AVAILABLE" == true || "$ZSHRC" != "$ZSHRC_HOME" ) ]]; then
+        if read -r -p "Replace $ZSHRC_HOME with the tested dotfiles configuration? [y/N] " answer &&
+            [[ "$answer" =~ ^[Yy]$ ]]; then
+            if [[ -e "$ZSHRC_HOME" || -L "$ZSHRC_HOME" ]]; then
+                backup="$(mktemp -d "${ZSHRC_HOME}.backup.XXXXXXXX")"
+                run mv "$ZSHRC_HOME" "$backup/"
+                printf 'Backed up %s to %s/\n' "$ZSHRC_HOME" "$backup"
+            fi
+            run mv "$ZSHRC_TEST" "$ZSHRC_HOME"
+            printf 'Promoted tested configuration to %s.\n' "$ZSHRC_HOME"
+        else
+            printf 'Keeping %s; test link remains at %s.\n' "$ZSHRC_HOME" "$ZSHRC_TEST"
         fi
-        run mv "$ZSHRC_TEST" "$ZSHRC_HOME"
-        printf 'Promoted tested configuration to %s.\n' "$ZSHRC_HOME"
-    else
-        printf 'Keeping %s; test link remains at %s.\n' "$ZSHRC_HOME" "$ZSHRC_TEST"
     fi
-    printf 'Initialization complete. Start a new Zsh session, open nvim, and run :checkhealth.\n'
+    if [[ "$SKIPPED" == true ]]; then
+        printf 'Initialization complete with skipped steps.\n'
+    else
+        printf 'Initialization complete. Start a new Zsh session, open nvim, and run :checkhealth.\n'
+    fi
 fi
