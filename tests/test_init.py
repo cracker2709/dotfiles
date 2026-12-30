@@ -135,10 +135,43 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
         existing.mkdir(parents=True)
         (existing / "init.lua").write_text("-- keep me\n")
         result = self.launch("--dry-run")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Existing configuration", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"Would prompt to back up and replace {existing}", result.stdout)
         self.assertEqual((existing / "init.lua").read_text(), "-- keep me\n")
         self.assertEqual(self.commands(), "")
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_conflicts_require_confirmation_and_preserve_backups(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        nvim = self.home / ".config/nvim"
+        nvim.mkdir(parents=True)
+        (nvim / "init.lua").write_text("-- keep me\n")
+        mise = self.home / ".config/mise/config.toml"
+        mise.parent.mkdir()
+        mise.write_text("old config\n")
+        zshrc = self.home / ".zshrc"
+        zshrc.symlink_to(self.home / "missing")
+        test_link = self.home / ".zshrc-test"
+        test_link.write_text("old test\n")
+        (self.repository / ".zshrc").mkdir()
+
+        rejected = self.launch(input="n\n")
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertTrue((nvim / "init.lua").is_file())
+        self.assertEqual(self.commands(), "")
+
+        result = self.launch(input="y\ny\ny\ny\ny\ny\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(nvim.resolve(), self.repository / "nvim")
+        self.assertEqual(mise.resolve(), self.repository / "mise/config.toml")
+        self.assertEqual(zshrc.resolve(), self.repository / ".zshrc")
+        self.assertEqual(next(nvim.parent.glob("nvim.backup.*")).joinpath("nvim/init.lua").read_text(), "-- keep me\n")
+        self.assertEqual(next(mise.parent.glob("config.toml.backup.*")).joinpath("config.toml").read_text(), "old config\n")
+        backups = list(self.home.glob(".zshrc.backup.*"))
+        self.assertEqual(len(backups), 2)
+        self.assertTrue(any((backup / ".zshrc").is_symlink() for backup in backups))
+        self.assertEqual(next(self.home.glob(".zshrc-test.backup.*")).joinpath(".zshrc-test").read_text(), "old test\n")
+        self.assertTrue(next(self.repository.glob(".zshrc.backup.*")).joinpath(".zshrc").is_dir())
 
     @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
     def test_zshrc_template_is_copied_to_zdotdir_without_duplicate_activation(self):
@@ -185,10 +218,11 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
         self.assertTrue(zshrc.read_text().startswith("# existing settings\nalias hello='echo hello'\n"))
         self.assertNotIn("plugins=(git)", zshrc.read_text())
 
-    def test_broken_zshrc_symlink_is_rejected_without_writing(self):
+    def test_broken_zshrc_symlink_is_previewed_without_writing(self):
         (self.home / ".zshrc").symlink_to(self.home / "missing")
         result = self.launch("--dry-run")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Would prompt to back up and replace", result.stdout)
         self.assertFalse((self.home / "missing").exists())
         self.assertEqual(self.commands(), "")
 

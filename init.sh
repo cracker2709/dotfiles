@@ -60,17 +60,31 @@ ZSHRC_HOME="$HOME/.zshrc"
 ZSHRC_TEST="$HOME/.zshrc-test"
 export PATH="$HOME/.local/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
 
+resolve_conflict() {
+    local destination="$1" answer backup
+    if [[ "$DRY_RUN" == true ]]; then
+        printf 'Would prompt to back up and replace %s.\n' "$destination"
+    elif read -r -p "Back up and replace $destination? [y/N] " answer &&
+        [[ "$answer" =~ ^[Yy]$ ]]; then
+        backup="$(mktemp -d "${destination}.backup.XXXXXXXX")"
+        mv "$destination" "$backup/"
+        printf 'Backed up %s to %s/\n' "$destination" "$backup"
+    else
+        fail "Existing configuration at $destination was not replaced."
+    fi
+}
+
 check_link() {
     local source="$1" destination="$2"
     if [[ -e "$destination" || -L "$destination" ]]; then
         [[ -L "$destination" && "$(readlink "$destination")" == "$source" ]] ||
-            fail "Existing configuration at $destination. Back it up and move it aside before retrying."
+            resolve_conflict "$destination"
     fi
 }
 
 link_config() {
     local source="$1" destination="$2"
-    if [[ ! -L "$destination" ]]; then
+    if [[ ! -L "$destination" || "$(readlink "$destination")" != "$source" ]]; then
         run mkdir -p "$(dirname "$destination")"
         run ln -s "$source" "$destination"
     fi
@@ -96,7 +110,7 @@ install_mise() {
 check_link "$ROOT/nvim" "$CONFIG_HOME/nvim"
 check_link "$ROOT/mise/config.toml" "$CONFIG_HOME/mise/config.toml"
 if [[ -L "$ZSHRC" && ! -e "$ZSHRC" ]] || [[ -e "$ZSHRC" && ! -f "$ZSHRC" ]]; then
-    fail "Invalid Zsh configuration at $ZSHRC. Fix it before retrying."
+    resolve_conflict "$ZSHRC"
 fi
 cd "$ROOT"
 
@@ -174,15 +188,14 @@ run mise install
 link_config "$ROOT/nvim" "$CONFIG_HOME/nvim"
 run "$NVIM" --headless "+Lazy! sync" +qa
 
+if [[ -L "$ROOT/.zshrc" && ! -e "$ROOT/.zshrc" ]] || [[ -e "$ROOT/.zshrc" && ! -f "$ROOT/.zshrc" ]]; then
+    resolve_conflict "$ROOT/.zshrc"
+fi
 if [[ ! -e "$ROOT/.zshrc" && ! -L "$ROOT/.zshrc" ]]; then
     run cp -n "$ROOT/shell-init/.zshrc.template" "$ROOT/.zshrc"
 fi
-if [[ -e "$ZSHRC_TEST" || -L "$ZSHRC_TEST" ]]; then
-    [[ -L "$ZSHRC_TEST" && "$(readlink "$ZSHRC_TEST")" == "$ROOT/.zshrc" ]] ||
-        fail "Existing file at $ZSHRC_TEST. Move it aside before retrying."
-else
-    run ln -s "$ROOT/.zshrc" "$ZSHRC_TEST"
-fi
+check_link "$ROOT/.zshrc" "$ZSHRC_TEST"
+link_config "$ROOT/.zshrc" "$ZSHRC_TEST"
 
 if [[ "$DRY_RUN" == true ]]; then
     printf 'Would prompt to replace %s with the tested dotfiles configuration.\n' "$ZSHRC_HOME"
@@ -190,9 +203,11 @@ if [[ "$DRY_RUN" == true ]]; then
 else
     if read -r -p "Replace $ZSHRC_HOME with the tested dotfiles configuration? [y/N] " answer &&
         [[ "$answer" =~ ^[Yy]$ ]]; then
-        [[ ! -d "$ZSHRC_HOME" || -L "$ZSHRC_HOME" ]] ||
-            fail "Cannot replace directory at $ZSHRC_HOME."
-        run rm -f "$ZSHRC_HOME"
+        if [[ -e "$ZSHRC_HOME" || -L "$ZSHRC_HOME" ]]; then
+            backup="$(mktemp -d "${ZSHRC_HOME}.backup.XXXXXXXX")"
+            run mv "$ZSHRC_HOME" "$backup/"
+            printf 'Backed up %s to %s/\n' "$ZSHRC_HOME" "$backup"
+        fi
         run mv "$ZSHRC_TEST" "$ZSHRC_HOME"
         printf 'Promoted tested configuration to %s.\n' "$ZSHRC_HOME"
     else
