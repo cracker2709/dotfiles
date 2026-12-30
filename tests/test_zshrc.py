@@ -53,13 +53,19 @@ class ZshrcTests(unittest.TestCase):
                 executable = directory / manager
                 executable.write_text("#!/bin/sh\nexit 0\n")
                 executable.chmod(0o755)
-            for os_release, banner in (
-                ("ID=alpine\n", "   db     88        888888ba"),
-                ('ID="debian"\n', "888888ba   88888888  888888ba"),
-                ("ID='ubuntu'\n", "88    88  888888ba   88    88"),
-                ('ID=pop\nID_LIKE="ubuntu debian"\n', "888888ba     ,ad8888ba,"),
-                ("ID=fedora\n", "88888888888"),
-                ("NAME=unknown\n", "88888888888"),
+            for os_release, banner, color in (
+                ("ID=alpine\n", "   db     88        888888ba", "34"),
+                ('ID="debian"\n', "888888ba   88888888  888888ba", "31"),
+                ("ID='ubuntu'\n", "88    88  888888ba   88    88", "38;5;208"),
+                ('ID=pop\nID_LIKE="ubuntu debian"\n', "888888ba     ,ad8888ba,", "33"),
+                ("ID=fedora\n", "888888 888888 88888ba", "34"),
+                ("ID=rhel\n", "88888ba  88  88 888888 88", "31"),
+                ("ID=opensuse-tumbleweed\n", ",ad88ba,  88888ba  888888 88b  88", "32"),
+                ("ID=opensuse-leap\n", ",ad88ba,  88888ba  888888 88b  88", "32"),
+                ("ID=rocky\n", "88888ba   ,ad88ba,   ,ad888", "32"),
+                ("ID=almalinux\n", "db   88     8b    d8   db", "34"),
+                ("ID=other\n", "88888888888", "32"),
+                ("NAME=unknown\n", "88888888888", "32"),
             ):
                 with self.subTest(os_release=os_release):
                     release.write_text(os_release)
@@ -70,7 +76,9 @@ class ZshrcTests(unittest.TestCase):
                         text=True, capture_output=True, timeout=20,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(result.stdout.startswith(f"\033[1;{color}m"))
                     self.assertIn(banner, result.stdout)
+                    self.assertTrue(result.stdout.endswith("\033[0m"))
 
     def test_template_loads_without_optional_tools_and_deduplicates_path(self):
         with tempfile.TemporaryDirectory() as home:
@@ -144,23 +152,27 @@ class ZshrcTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_alpine_update_alias(self):
-        with tempfile.TemporaryDirectory() as home:
-            apk = Path(home) / "apk"
-            apk.write_text("#!/bin/sh\nexit 0\n")
-            apk.chmod(0o755)
-            result = subprocess.run(
-                [
-                    shutil.which("zsh"), "-f", "-c",
-                    'OSTYPE=linux-musl; source "$1" || exit; '
-                    '[[ "$aliases[upd]" == "sudo apk update && sudo apk upgrade" ]]',
-                    "zsh", str(TEMPLATE),
-                ],
-                cwd=home,
-                env={"HOME": home, "PATH": home, "TERM": "dumb"},
-                text=True, capture_output=True, timeout=20,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
+    def test_linux_update_aliases(self):
+        for manager, expected in (
+            ("apk", "sudo apk update && sudo apk upgrade"),
+            ("dnf", "sudo dnf upgrade --refresh -y"),
+            ("zypper", "sudo zypper --non-interactive refresh && sudo zypper --non-interactive update"),
+        ):
+            with self.subTest(manager=manager), tempfile.TemporaryDirectory() as home:
+                executable = Path(home) / manager
+                executable.write_text("#!/bin/sh\nexit 0\n")
+                executable.chmod(0o755)
+                result = subprocess.run(
+                    [
+                        shutil.which("zsh"), "-f", "-c",
+                        'OSTYPE=linux-gnu; source "$1" || exit; [[ "$aliases[upd]" == "$2" ]]',
+                        "zsh", str(TEMPLATE), expected,
+                    ],
+                    cwd=home,
+                    env={"HOME": home, "PATH": home, "TERM": "dumb"},
+                    text=True, capture_output=True, timeout=20,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_optional_integrations_follow_existing_zshrc(self):
         with tempfile.TemporaryDirectory() as home:

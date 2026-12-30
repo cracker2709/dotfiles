@@ -43,11 +43,21 @@ case "$(uname -s)" in
             fi
         done < /etc/os-release
         case "$DISTRIBUTION" in
-            ubuntu|debian|alpine) PLATFORM=linux ;;
-            *) fail "Unsupported Linux distribution: ${DISTRIBUTION:-unknown}. Supported: Ubuntu, Debian and Alpine." ;;
+            ubuntu|debian) PACKAGE_MANAGER=apt ;;
+            alpine) PACKAGE_MANAGER=apk ;;
+            *)
+                if command -v zypper >/dev/null 2>&1; then
+                    PACKAGE_MANAGER=zypper
+                elif command -v dnf >/dev/null 2>&1; then
+                    PACKAGE_MANAGER=dnf
+                else
+                    fail "Unsupported Linux distribution: ${DISTRIBUTION:-unknown}. No supported package manager found."
+                fi
+                ;;
         esac
+        PLATFORM=linux
         ;;
-    *) fail "Unsupported operating system. Supported: macOS, Ubuntu, Debian and Alpine." ;;
+    *) fail "Unsupported operating system. Supported: macOS and Linux." ;;
 esac
 
 printf 'Detected: %s\n' "${DISTRIBUTION:-macOS}"
@@ -145,20 +155,31 @@ if [[ "$PLATFORM" == macos ]]; then
     fi
     NVIM=nvim
 else
-    if [[ "$DISTRIBUTION" == alpine ]]; then
-        run sudo apk add git curl zsh ripgrep fd build-base unzip direnv neovim
-        install_mise
+    case "$PACKAGE_MANAGER" in
+        apk)
+            run sudo apk add git curl zsh ripgrep fd build-base unzip direnv neovim
+            ;;
+        apt)
+            run sudo apt-get update
+            run sudo apt-get install -y git curl zsh ripgrep fd-find build-essential unzip direnv
+            run mkdir -p "$HOME/.local/bin"
+            if ! command -v fd >/dev/null 2>&1; then
+                if check_link /usr/bin/fdfind "$HOME/.local/bin/fd"; then
+                    link_config /usr/bin/fdfind "$HOME/.local/bin/fd"
+                fi
+            fi
+            ;;
+        dnf)
+            run sudo dnf install -y git curl zsh ripgrep fd-find gcc gcc-c++ make unzip direnv
+            ;;
+        zypper)
+            run sudo zypper --non-interactive install git curl zsh ripgrep fd gcc gcc-c++ make unzip direnv
+            ;;
+    esac
+    install_mise
+    if [[ "$PACKAGE_MANAGER" == apk ]]; then
         NVIM=nvim
     else
-        run sudo apt-get update
-        run sudo apt-get install -y git curl zsh ripgrep fd-find build-essential unzip direnv
-        run mkdir -p "$HOME/.local/bin"
-        if ! command -v fd >/dev/null 2>&1; then
-            if check_link /usr/bin/fdfind "$HOME/.local/bin/fd"; then
-                link_config /usr/bin/fdfind "$HOME/.local/bin/fd"
-            fi
-        fi
-        install_mise
         # Distribution packages can be too old for this LazyVim configuration.
         run mise install neovim@latest
         if [[ "$DRY_RUN" == true ]]; then

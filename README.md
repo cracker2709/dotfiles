@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- macOS, Ubuntu, Debian, or Alpine Linux
+- macOS; Ubuntu, Debian, Alpine, or Linux with `dnf` or `zypper`
 - `bash` and `sudo` (install and configure them first on Alpine)
 - `git`
 - `zsh`
@@ -20,10 +20,11 @@ bash init.sh --dry-run
 bash init.sh
 ```
 
-The script detects macOS using `uname` and Ubuntu/Debian/Alpine using
-`/etc/os-release`. Other operating systems and Linux distributions are
-rejected before installation. `--dry-run` prints the planned actions without
-installing packages, downloading files, or modifying configuration.
+The script detects macOS using `uname` and Linux using `/etc/os-release`.
+It supports Ubuntu/Debian, Alpine, and Linux distributions with `dnf` or
+`zypper`. Other operating systems and unsupported distributions are rejected
+before installation. `--dry-run` prints the planned actions without installing
+packages, downloading files, or modifying configuration.
 
 On macOS, it installs Homebrew if needed, then Neovim and shell prerequisites
 through Homebrew. On Ubuntu/Debian, it installs prerequisites with `apt-get`
@@ -31,6 +32,9 @@ and the latest Neovim through mise to avoid outdated distribution packages.
 On Alpine, it uses `apk` for prerequisites and Neovim. Use an Alpine release
 with a Neovim version compatible with the LazyVim configuration. Tools installed
 by mise may require additional compatibility work on Alpine's musl libc.
+On RPM-based distributions, it uses `dnf` or `zypper` for prerequisites and
+mise for Neovim. Required packages must be available in configured repositories;
+some RHEL-compatible systems may require EPEL.
 On all platforms, mise is installed as a standalone binary in
 `~/.local/bin/mise` using `https://mise.run`, not Homebrew. An existing binary
 at that location is reused; an existing Homebrew installation is not removed.
@@ -43,9 +47,12 @@ installed. Internet access and administrator privileges for package installation
 are required.
 
 When an existing configuration conflicts, the script asks before backing it up
-and replacing it. Answering no preserves it, skips its related setup, and
-continues. Keep the repository in place because the configurations are
-symlinked. `XDG_CONFIG_HOME`, `ZDOTDIR`, and `ZSH_CUSTOM` are respected.
+and replacing it. Answering `N` preserves it and continues with independent
+steps. For example, refusing the Neovim configuration skips its plugin sync;
+refusing the mise configuration skips trusting it and installing its configured
+tools. The final message reports whether steps were skipped. Keep the repository
+in place because the configurations are symlinked. `XDG_CONFIG_HOME`,
+`ZDOTDIR`, and `ZSH_CUSTOM` are respected.
 
 If `${ZDOTDIR:-$HOME}/.zshrc` does not exist, the script copies
 `shell-init/.zshrc.template` there. Existing files are not replaced automatically;
@@ -60,8 +67,16 @@ when installed), without personal settings or secrets. The script does not
 change your login shell or existing plugin selection.
 The Zsh template loads Homebrew, its Spaceship theme, and its Google Cloud SDK
 path on macOS when present. On Ubuntu/Debian, it also recognizes `batcat` as
-the distribution's `bat` command. System certificate settings remain unchanged.
-Start a new Zsh session after initialization.
+the distribution's `bat` command. The `upd` alias uses `apt`, `apk`, `zypper`,
+or `dnf` when available. Interactive shells display a macOS banner or, based on
+`/etc/os-release`, an Alpine, Debian, Ubuntu, Pop!_OS, Fedora, RHEL, openSUSE,
+Rocky Linux, or AlmaLinux banner; other distributions use a generic Linux banner.
+Banners are cyan for macOS, blue for Alpine/Fedora/AlmaLinux, red for Debian/RHEL,
+orange for Ubuntu, yellow for Pop!_OS, and green for openSUSE/Rocky Linux and
+other Linux distributions. Ubuntu orange requires 256-color terminal support.
+The Pop!_OS banner does not imply support for running `init.sh` on Pop!_OS.
+System certificate settings remain unchanged. Start a new Zsh session after
+initialization.
 Personal backup restoration, terminal/font installation, the full Brewfile
 restore, and gcloud remain manual steps below.
 
@@ -140,7 +155,7 @@ brew install neovim
 - [ ] Restore Neovim configuration
 - [ ] Configure mise, gcloud, and Alacritty
 
-Install and configure Alacritty:
+Install and configure Alacritty on Ubuntu/Debian (the helper uses `apt`):
 
 ```sh
 ./alacritty/setup-alacritty.sh
@@ -148,11 +163,17 @@ Install and configure Alacritty:
 
 For mise, follow the [shared installation steps](#install-mise-macos-and-linux).
 
-Install Neovim:
+Install Neovim on Ubuntu/Debian:
 
 ```sh
 sudo apt update
 sudo apt install -y neovim git ripgrep fd-find
+```
+
+On Alpine:
+
+```sh
+sudo apk add neovim git ripgrep fd
 ```
 
 ## Shared setup

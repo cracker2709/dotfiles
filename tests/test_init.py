@@ -112,7 +112,7 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
                 self.assertNotIn("brew install mise", result.stdout)
                 self.assertIn(str(self.repository / "shell-init/.zshrc.template"), result.stdout)
 
-    def test_debian_is_supported_but_other_distributions_are_rejected(self):
+    def test_debian_is_supported_but_unsupported_distributions_are_rejected(self):
         self.environment["TEST_OS"] = "Linux"
         self.release.write_text("ID=debian\n")
         self.assertEqual(self.launch("--dry-run").returncode, 0)
@@ -121,6 +121,48 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Unsupported Linux distribution", result.stderr)
         self.assertEqual(self.commands(), "")
+
+    def test_rpm_distributions_use_available_package_manager_in_dry_run(self):
+        self.environment["TEST_OS"] = "Linux"
+        for distribution, manager, command in (
+            ("fedora", "dnf", "sudo dnf install -y git curl zsh ripgrep fd-find"),
+            ("opensuse-tumbleweed", "zypper", "sudo zypper --non-interactive install git curl zsh ripgrep fd"),
+            ("custom", "dnf", "sudo dnf install -y git curl zsh ripgrep fd-find"),
+        ):
+            with self.subTest(distribution=distribution):
+                self.release.write_text(f"ID={distribution}\n")
+                executable = self.bin / manager
+                shutil.copy2(self.bin / "uname", executable)
+                try:
+                    result = self.launch("--dry-run")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(command, result.stdout)
+                    self.assertIn("mise install neovim@latest", result.stdout)
+                    self.assertNotIn("apt-get", result.stdout)
+                    self.assertNotIn("fdfind", result.stdout)
+                    self.assertEqual(self.commands(), "")
+                    self.assertEqual(list(self.home.iterdir()), [])
+                finally:
+                    executable.unlink()
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_rpm_initialization_uses_detected_package_manager(self):
+        self.environment["TEST_OS"] = "Linux"
+        (self.home / ".oh-my-zsh").mkdir()
+        for manager in ("dnf", "zypper"):
+            with self.subTest(manager=manager):
+                self.release.write_text("ID=custom-rpm\n")
+                executable = self.bin / manager
+                shutil.copy2(self.bin / "uname", executable)
+                try:
+                    self.log.write_text("")
+                    result = self.launch()
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(f"sudo {manager} ", self.commands())
+                    self.assertIn("mise install neovim@latest", self.commands())
+                    self.assertIn("--headless +Lazy! sync +qa", self.commands())
+                finally:
+                    executable.unlink()
 
     def test_alpine_dry_run_uses_apk_and_distribution_neovim(self):
         self.environment["TEST_OS"] = "Linux"
