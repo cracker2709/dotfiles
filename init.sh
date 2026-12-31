@@ -43,7 +43,7 @@ case "$(uname -s)" in
             fi
         done < /etc/os-release
         case "$DISTRIBUTION" in
-            ubuntu|debian) PACKAGE_MANAGER=apt ;;
+            ubuntu|debian|pop) PACKAGE_MANAGER=apt ;;
             alpine) PACKAGE_MANAGER=apk ;;
             *)
                 if command -v zypper >/dev/null 2>&1; then
