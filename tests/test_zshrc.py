@@ -119,6 +119,37 @@ class ZshrcTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout.strip(), expected)
 
+    def test_personal_aliases_are_only_enabled_on_macos(self):
+        with tempfile.TemporaryDirectory() as home:
+            template = Path(home) / ".zshrc"
+            template.write_text(
+                TEMPLATE.read_text()
+                .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
+                .replace("/usr/local/bin/brew", f"{home}/missing-brew")
+            )
+            for platform in ("darwin", "linux-gnu"):
+                with self.subTest(platform=platform):
+                    result = subprocess.run(
+                        [shutil.which("zsh"), "-f", "-c",
+                         f'OSTYPE={platform}; source "$1"; '
+                         'print -r -- "$aliases[sso]" "$aliases[prodvault]" '
+                         '"$aliases[cloud]" "$aliases[persogit]" "$aliases[workgit]"',
+                         "zsh", str(template)],
+                        env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                        text=True, capture_output=True, timeout=20,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    if platform == "darwin":
+                        self.assertEqual(result.stdout.strip(), (
+                            "~/scripts/aws-sso.sh ~/.local/bin/vaultprod ~/.local/bin/cloud.zsh "
+                            "cp ~/.gitconfig_perso ~/.gitconfig && ssh-add -D  && ssh-add --apple-use-keychain ~/.ssh/id_ed25519_perso "
+                            "cp ~/.gitconfig_work ~/.gitconfig && ssh-add -D  && ssh-add --apple-use-keychain ~/.ssh/id_ed25519"
+                        ))
+                    else:
+                        self.assertEqual(result.stdout.strip(), (
+                            "cp ~/.gitconfig_perso ~/.gitconfig cp ~/.gitconfig_work ~/.gitconfig"
+                        ))
+
     def test_screenfetch_runs_and_falls_back_on_failure(self):
         with tempfile.TemporaryDirectory() as home:
             directory = Path(home)

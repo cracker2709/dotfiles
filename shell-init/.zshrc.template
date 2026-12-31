@@ -81,6 +81,13 @@ elif [[ "$OSTYPE" == linux* ]] && (( $+commands[batcat] )); then
 fi
 alias persogit='cp ~/.gitconfig_perso ~/.gitconfig'
 alias workgit='cp ~/.gitconfig_work ~/.gitconfig'
+if [[ "$OSTYPE" == darwin* ]]; then
+  alias sso='~/scripts/aws-sso.sh'
+  alias prodvault='~/.local/bin/vaultprod'
+  alias cloud='~/.local/bin/cloud.zsh'
+  alias persogit='cp ~/.gitconfig_perso ~/.gitconfig && ssh-add -D  && ssh-add --apple-use-keychain ~/.ssh/id_ed25519_perso'
+  alias workgit='cp ~/.gitconfig_work ~/.gitconfig && ssh-add -D  && ssh-add --apple-use-keychain ~/.ssh/id_ed25519'
+fi
 (( $+commands[kubectl] )) && alias k=kubectl
 (( $+commands[kubecolor] )) && alias kubectl=kubecolor
 (( $+commands[terraform] )) && alias t=terraform
