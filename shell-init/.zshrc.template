@@ -290,7 +290,7 @@ if [[ -o interactive && ( "$OSTYPE" == darwin* || "$OSTYPE" == linux* ) ]]; then
       (( _banner_width )) && printf '%*s' "$_banner_gap" ''
       _banner_line="${_banner_info[_banner_info_i]}"
       if (( ! _banner_width && COLUMNS >= _banner_info_width )); then
-        printf '%*s' "$(( COLUMNS - ${#_banner_line} ))" ''
+        printf '%*s' "$(( COLUMNS - _banner_info_width ))" ''
       fi
       printf '\033[33m%s\033[0m' "$_banner_line"
     fi

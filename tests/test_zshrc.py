@@ -205,6 +205,7 @@ class ZshrcTests(unittest.TestCase):
                                              "CPU: ", "RAM: ", "Disk (/): ")
             )]
             self.assertEqual(len(info_lines), 7)
+            self.assertEqual(len({len(line) - len(line.lstrip()) for line in info_lines}), 1)
             self.assertEqual(max(map(len, info_lines)), 80)
 
     def test_linux_spaceship_and_default_theme_fallback(self):
