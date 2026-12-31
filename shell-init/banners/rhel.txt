@@ -1,8 +1,15 @@
-88888ba  88  88 888888 88
-88   `8b 88  88 88     88
-88   a8P 88  88 88     88
-88aa8P'  88aa88 88aa   88
-88""8b,  88""88 88""   88
-88   `8b 88  88 88     88
-88    88 88  88 88     88
-88    88 88  88 888888 888888
+print -P "%F{red}"
+          cat << 'EOF'
+           .MMM..:MMMMMMM
+          MMMMMMMMMMMN
+          MMMMMMMMMMMN
+       .MMMMMMMMMMMMMN
+     .MMMMMMMMMMMMMMMN
+   .MMMMMMMMMMMMMMMMM
+   MMMMMMMMMMMMMMMMM.
+  MMMMMMMMMMMMMMMMM'
+  MMMMMMMMMMMMMMMM'
+   MMMMM'     .MM
+    `MM.   .MMM'
+      `MMMMMMM'
+EOF

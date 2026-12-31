@@ -139,42 +139,69 @@ if [[ -o interactive && ( "$OSTYPE" == darwin* || "$OSTYPE" == linux* ) ]]; then
       done < /etc/os-release
     fi
     case "$_banner_os_id" in
-      alpine|fedora|almalinux) _banner_color='1;34' ;;
-      debian|rhel) _banner_color='1;31' ;;
+      alpine|fedora) _banner_color='1;34' ;;
+      debian|rhel|rocky|almalinux) _banner_color='1;31' ;;
       ubuntu) _banner_color='1;38;5;208' ;;
-      pop) _banner_color='1;33' ;;
+      pop) _banner_color='1;38;5;51' ;;
+      gentoo) _banner_color='1;35' ;;
+      elementary) _banner_color='1;36' ;;
       *) _banner_color='1;32' ;;
     esac
     case "$_banner_os_id" in
-      alpine|debian|ubuntu|pop|fedora|rhel|rocky|almalinux) ;;
+      alpine|debian|ubuntu|pop|fedora|rhel|rocky|almalinux|gentoo|linuxmint) ;;
+      elementary) _banner_os_id=elemenrtary ;; # Existing banner filename.
       opensuse|opensuse-*) _banner_os_id=opensuse ;;
       *) _banner_os_id=linux ;;
     esac
   fi
   _banner_file="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/banners/$_banner_os_id.txt"
-  _banner_cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/screenfetch-$_banner_os_id"
-  if [[ ! -s "$_banner_cache" && "$_banner_os_id" != pop ]] && (( $+commands[screenfetch] )); then
-    if command mkdir -p -- "${_banner_cache:h}" 2>/dev/null &&
-       _banner_tmp="$(command mktemp "${_banner_cache}.XXXXXXXX" 2>/dev/null)"; then
-      if command screenfetch -L -N >| "$_banner_tmp" 2>/dev/null && [[ -s "$_banner_tmp" ]]; then
-        command mv -f -- "$_banner_tmp" "$_banner_cache" 2>/dev/null
-      fi
-      [[ -e "$_banner_tmp" ]] && command rm -f -- "$_banner_tmp"
-    fi
-  fi
-  [[ -s "$_banner_cache" ]] && _banner_file="$_banner_cache"
+  _banner_lines=()
+  _banner_width=0
   if [[ -r "$_banner_file" ]]; then
-    printf '\033[%sm' "$_banner_color"
-    command cat "$_banner_file"
-    printf '\033[0m\n'
+    {
+      IFS= read -r _banner_first
+      _banner_second=""
+      _banner_has_second=0
+      if IFS= read -r _banner_second || [[ -n "$_banner_second" ]]; then
+        _banner_has_second=1
+      fi
+      if [[ "$_banner_first" == 'print -P '* && "$_banner_second" == *"cat << 'EOF'" ]]; then
+        while IFS= read -r _banner_line || [[ -n "$_banner_line" ]]; do
+          [[ "$_banner_line" == EOF ]] && break
+          _banner_lines+=("$_banner_line")
+        done
+      else
+        _banner_lines+=("$_banner_first")
+        (( _banner_has_second )) && _banner_lines+=("$_banner_second")
+        while IFS= read -r _banner_line || [[ -n "$_banner_line" ]]; do
+          _banner_lines+=("$_banner_line")
+        done
+      fi
+    } < "$_banner_file"
+    for _banner_line in "${_banner_lines[@]}"; do
+      (( ${#_banner_line} > _banner_width )) && _banner_width=${#_banner_line}
+    done
   fi
 
   _banner_cpu=Unknown
   _banner_uptime=Unknown
+  _banner_memory=Unknown
   _banner_seconds=""
   if [[ "$OSTYPE" == darwin* ]]; then
     _banner_cpu="$(command sysctl -n machdep.cpu.brand_string 2>/dev/null)" || _banner_cpu=Unknown
     _banner_boot="$(command sysctl -n kern.boottime 2>/dev/null)"
+    if (( $+commands[vm_stat] && $+commands[awk] )); then
+      _banner_memory="$(command vm_stat 2>/dev/null | command awk '
+        /page size of/ { size = $8 }
+        /^Pages active:/ { active = $3; a = 1 }
+        /^Pages wired down:/ { wired = $4; w = 1 }
+        /^Pages occupied by compressor:/ { compressed = $5; c = 1 }
+        END {
+          if (size > 0 && a && w && c)
+            printf "%.1f GiB used", (active + wired + compressed) * size / 1073741824
+        }')"
+      [[ -n "$_banner_memory" ]] || _banner_memory=Unknown
+    fi
     if zmodload zsh/datetime 2>/dev/null && [[ "$_banner_boot" =~ 'sec = ([0-9]+)' ]]; then
       _banner_seconds=$(( EPOCHSECONDS - match[1] ))
     fi
@@ -190,13 +217,84 @@ if [[ -o interactive && ( "$OSTYPE" == darwin* || "$OSTYPE" == linux* ) ]]; then
       read -r _banner_seconds _banner_unused < /proc/uptime
       _banner_seconds="${_banner_seconds%%.*}"
     fi
+    if [[ -r /proc/meminfo ]]; then
+      _banner_total="" _banner_available=""
+      while read -r _banner_key _banner_value _banner_unused; do
+        case "$_banner_key" in
+          MemTotal:) _banner_total="$_banner_value" ;;
+          MemAvailable:) _banner_available="$_banner_value"; break ;;
+        esac
+      done < /proc/meminfo
+      if [[ "$_banner_total" == <-> && "$_banner_available" == <-> ]] &&
+         (( _banner_total >= _banner_available )); then
+        printf -v _banner_memory '%.1f / %.1f GiB' \
+          "$(( (_banner_total - _banner_available) / 1048576.0 ))" "$(( _banner_total / 1048576.0 ))"
+      fi
+    fi
   fi
   if [[ "$_banner_seconds" == <-> ]]; then
     _banner_uptime="$(( _banner_seconds / 86400 ))d $(( _banner_seconds % 86400 / 3600 ))h $(( _banner_seconds % 3600 / 60 ))m"
   fi
-  printf 'OS: %s\nDate: %s\nUptime: %s\nCPU: %s\n' \
-    "$_banner_os_name" "$(command date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" "$_banner_uptime" "$_banner_cpu"
+  _banner_disk=Unknown
+  if (( $+commands[df] && $+commands[awk] )); then
+    _banner_disk="$(LC_ALL=C command df -Pk / 2>/dev/null | LC_ALL=C command awk '
+      NR == 2 && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ {
+        printf "%.1f / %.1f GiB used (%.1f GiB available)", $3 / 1048576, $2 / 1048576, $4 / 1048576
+      }')"
+    [[ -n "$_banner_disk" ]] || _banner_disk=Unknown
+  fi
+  _banner_info=(
+    "User: $(print -P '%n@%m')"
+    "OS: $_banner_os_name"
+    "Date: $(command date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
+    "Uptime: $_banner_uptime"
+    "CPU: $_banner_cpu"
+    "RAM: $_banner_memory"
+    "Disk (/): $_banner_disk"
+  )
+  _banner_info_width=0
+  for _banner_line in "${_banner_info[@]}"; do
+    (( ${#_banner_line} > _banner_info_width )) && _banner_info_width=${#_banner_line}
+  done
+  if [[ -t 1 && ${#_banner_lines} -gt 0 ]] && (( COLUMNS < _banner_width + _banner_info_width + 2 )); then
+    # Stack columns on narrow terminals to avoid wrapped, misaligned lines.
+    for _banner_line in "${_banner_lines[@]}"; do
+      printf '\033[%sm%s\033[0m\n' "$_banner_color" "$_banner_line"
+    done
+    printf '\n'
+    _banner_lines=()
+    _banner_width=0
+  fi
+  _banner_logo_offset=0
+  _banner_info_offset=0
+  _banner_gap=2
+  if (( ${#_banner_lines} )); then
+    if (( ${#_banner_lines} > ${#_banner_info} )); then
+      _banner_info_offset=$(( (${#_banner_lines} - ${#_banner_info}) / 2 ))
+    else
+      _banner_logo_offset=$(( (${#_banner_info} - ${#_banner_lines}) / 2 ))
+    fi
+    (( COLUMNS >= _banner_width + _banner_info_width + 2 )) &&
+      _banner_gap=$(( COLUMNS - _banner_width - _banner_info_width ))
+  fi
+  for (( _banner_i = 1; _banner_i <= ${#_banner_lines} + _banner_logo_offset || _banner_i <= ${#_banner_info} + _banner_info_offset; _banner_i++ )); do
+    _banner_logo_i=$(( _banner_i - _banner_logo_offset ))
+    _banner_info_i=$(( _banner_i - _banner_info_offset ))
+    if (( _banner_width )); then
+      _banner_line=""
+      (( _banner_logo_i > 0 && _banner_logo_i <= ${#_banner_lines} )) &&
+        _banner_line="${_banner_lines[_banner_logo_i]}"
+      printf '\033[%sm%-*s\033[0m' "$_banner_color" "$_banner_width" "$_banner_line"
+    fi
+    if (( _banner_info_i > 0 && _banner_info_i <= ${#_banner_info} )); then
+      (( _banner_width )) && printf '%*s' "$_banner_gap" ''
+      printf '\033[33m%s\033[0m' "${_banner_info[_banner_info_i]}"
+    fi
+    printf '\n'
+  done
   unset _banner_os_id _banner_os_name _banner_os_key _banner_os_value _banner_color _banner_file \
-    _banner_cache _banner_tmp _banner_cpu _banner_uptime _banner_boot _banner_seconds \
-    _banner_key _banner_value _banner_unused
+    _banner_first _banner_second _banner_has_second _banner_line _banner_cpu _banner_uptime _banner_memory _banner_boot \
+    _banner_seconds _banner_key _banner_value _banner_unused _banner_total _banner_available _banner_disk \
+    _banner_lines _banner_width _banner_info _banner_info_width _banner_i _banner_logo_offset \
+    _banner_info_offset _banner_gap _banner_logo_i _banner_info_i
 fi

@@ -1,4 +1,7 @@
 from pathlib import Path
+import os
+import pty
+import re
 import shutil
 import subprocess
 import tempfile
@@ -36,15 +39,18 @@ class ZshrcTests(unittest.TestCase):
                             text=True, capture_output=True, timeout=20,
                         )
                         self.assertEqual(result.returncode, 0, result.stderr)
-                        self.assertEqual(",ad8888ba," in result.stdout, interactive and platform == "darwin")
-                        self.assertEqual("88888888888" in result.stdout, interactive and platform == "linux-gnu")
+                        output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+                        self.assertEqual("macOS" in result.stdout, interactive and platform == "darwin")
+                        self.assertEqual("Linux" in result.stdout, interactive and platform == "linux-gnu")
                         if interactive and platform != "freebsd":
                             color = "\033[1;36m" if platform == "darwin" else "\033[1;32m"
                             self.assertTrue(result.stdout.startswith(color))
-                            self.assertIn("\033[0m\nOS: ", result.stdout)
-                            self.assertIn("\nDate: ", result.stdout)
-                            self.assertIn("\nUptime: ", result.stdout)
-                            self.assertIn("\nCPU: ", result.stdout)
+                            for label in ("User: ", "OS: ", "Date: ", "Uptime: ", "CPU: ", "RAM: ", "Disk (/): "):
+                                self.assertIn(f"\033[33m{label}", result.stdout)
+                            columns = [next(line.index(label) for line in output.splitlines() if label in line)
+                                       for label in ("User: ", "OS: ", "Date: ", "Uptime: ", "CPU: ", "RAM: ", "Disk (/): ")]
+                            self.assertEqual(len(set(columns)), 1)
+                            self.assertGreater(columns[0], 0)
                         else:
                             self.assertEqual(result.stdout, "")
 
@@ -62,18 +68,21 @@ class ZshrcTests(unittest.TestCase):
                 executable.write_text("#!/bin/sh\nexit 0\n")
                 executable.chmod(0o755)
             for os_release, banner, color in (
-                ("ID=alpine\n", "   db     88        888888ba", "34"),
-                ('ID="debian"\n', "888888ba   88888888  888888ba", "31"),
-                ("ID='ubuntu'\n", "88    88  888888ba   88    88", "38;5;208"),
-                ('ID=pop\nID_LIKE="ubuntu debian"\n', "888888ba     ,ad8888ba,", "33"),
-                ("ID=fedora\n", "888888 888888 88888ba", "34"),
-                ("ID=rhel\n", "88888ba  88  88 888888 88", "31"),
-                ("ID=opensuse-tumbleweed\n", ",ad88ba,  88888ba  888888 88b  88", "32"),
-                ("ID=opensuse-leap\n", ",ad88ba,  88888ba  888888 88b  88", "32"),
-                ("ID=rocky\n", "88888ba   ,ad88ba,   ,ad888", "32"),
-                ("ID=almalinux\n", "db   88     8b    d8   db", "34"),
-                ("ID=other\n", "88888888888", "32"),
-                ("NAME=unknown\n", "88888888888", "32"),
+                ("ID=alpine\n", "alpine", "34"),
+                ('ID="debian"\n', "debian", "31"),
+                ("ID='ubuntu'\n", "ubuntu", "38;5;208"),
+                ('ID=pop\nID_LIKE="ubuntu debian"\n', "pop", "38;5;51"),
+                ("ID=fedora\n", "fedora", "34"),
+                ("ID=rhel\n", "rhel", "31"),
+                ("ID=opensuse-tumbleweed\n", "opensuse", "32"),
+                ("ID=opensuse-leap\n", "opensuse", "32"),
+                ("ID=rocky\n", "rocky", "31"),
+                ("ID=almalinux\n", "almalinux", "31"),
+                ("ID=gentoo\n", "gentoo", "35"),
+                ("ID=linuxmint\n", "linuxmint", "32"),
+                ("ID=elementary\n", "elemenrtary", "36"),
+                ("ID=other\n", "linux", "32"),
+                ("NAME=unknown\n", "linux", "32"),
             ):
                 with self.subTest(os_release=os_release):
                     release.write_text(os_release)
@@ -85,8 +94,14 @@ class ZshrcTests(unittest.TestCase):
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertTrue(result.stdout.startswith(f"\033[1;{color}m"))
-                    self.assertIn(banner, result.stdout)
-                    self.assertIn("\033[0m\nOS: ", result.stdout)
+                    contents = (TEMPLATE.parent / "banners" / f"{banner}.txt").read_text()
+                    if contents.startswith("print -P "):
+                        contents = "\n".join(contents.splitlines()[2:-1]) + "\n"
+                    output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+                    for actual, expected in zip(output.splitlines(), contents.splitlines()):
+                        self.assertTrue(actual.startswith(expected))
+                    self.assertNotIn("cat << 'EOF'", result.stdout)
+                    self.assertIn("\033[33mUser: ", result.stdout)
 
     def test_missing_banner_does_not_break_interactive_shell(self):
         with tempfile.TemporaryDirectory() as home:
@@ -97,8 +112,70 @@ class ZshrcTests(unittest.TestCase):
                 text=True, capture_output=True, timeout=20,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("OS: Linux\n", result.stdout)
+            self.assertIn("OS: Linux", result.stdout)
             self.assertTrue(result.stdout.endswith("ready\n"))
+
+    def test_narrow_terminal_stacks_information_below_logo(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            banners = directory / ".config/dotfiles/banners"
+            banners.mkdir(parents=True)
+            (banners / "macos.txt").write_text("LOGO\n")
+            template = directory / ".zshrc"
+            template.write_text(
+                TEMPLATE.read_text()
+                .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
+                .replace("/usr/local/bin/brew", f"{home}/missing-brew")
+            )
+            master, slave = pty.openpty()
+            try:
+                result = subprocess.run(
+                    [shutil.which("zsh"), "-f", "-i", "-c",
+                     'COLUMNS=20; OSTYPE=darwin; source "$1"', "zsh", str(template)],
+                    stdin=subprocess.DEVNULL, stdout=slave, stderr=subprocess.PIPE,
+                    env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                    timeout=20,
+                )
+                output = os.read(master, 16384).decode().replace("\r\n", "\n")
+            finally:
+                os.close(master)
+                os.close(slave)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            output = re.sub(r"\x1b\[[0-9;]*m", "", output)
+            self.assertIn("LOGO\n\nUser: ", output)
+
+    def test_information_is_right_aligned_and_vertically_centered(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            banners = directory / ".config/dotfiles/banners"
+            banners.mkdir(parents=True)
+            template = directory / ".zshrc"
+            template.write_text(
+                TEMPLATE.read_text()
+                .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
+                .replace("/usr/local/bin/brew", f"{home}/missing-brew")
+            )
+            for logo_height in (3, 11):
+                with self.subTest(logo_height=logo_height):
+                    (banners / "macos.txt").write_text("LOGO\n" * logo_height)
+                    result = subprocess.run(
+                        [shutil.which("zsh"), "-f", "-i", "-c",
+                         'COLUMNS=120; OSTYPE=darwin; source "$1"', "zsh", str(template)],
+                        env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                        text=True, capture_output=True, timeout=20,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout).splitlines()
+                    logo_rows = [i for i, line in enumerate(output) if line.startswith("LOGO")]
+                    info_labels = ("User: ", "OS: ", "Date: ", "Uptime: ", "CPU: ", "RAM: ", "Disk (/): ")
+                    info_rows = [next(i for i, line in enumerate(output) if label in line)
+                                 for label in info_labels]
+                    self.assertEqual(len(logo_rows), logo_height)
+                    self.assertLessEqual(abs((logo_rows[0] + logo_rows[-1]) -
+                                             (info_rows[0] + info_rows[-1])), 1)
+                    starts = [output[row].index(label) for row, label in zip(info_rows, info_labels)]
+                    self.assertEqual(len(set(starts)), 1)
+                    self.assertEqual(max(len(output[row]) for row in info_rows), 120)
 
     def test_linux_spaceship_and_default_theme_fallback(self):
         with tempfile.TemporaryDirectory() as home:
@@ -154,45 +231,38 @@ class ZshrcTests(unittest.TestCase):
                             "cp ~/.gitconfig_perso ~/.gitconfig cp ~/.gitconfig_work ~/.gitconfig"
                         ))
 
-    def test_screenfetch_logo_is_cached_and_failure_uses_bundled_banner(self):
+    def test_bundled_banner_takes_priority_over_screenfetch_and_its_cache(self):
         with tempfile.TemporaryDirectory() as home:
             directory = Path(home)
             (directory / ".config/dotfiles").mkdir(parents=True)
+            (directory / ".config/dotfiles/banners").symlink_to(TEMPLATE.parent / "banners")
             executable = directory / "screenfetch"
             calls = directory / "calls"
             cache = directory / ".cache/dotfiles/screenfetch-macos"
+            cache.parent.mkdir(parents=True)
+            cache.write_text("stale screenfetch logo\n")
             template = directory / ".zshrc"
             template.write_text(
                 TEMPLATE.read_text()
                 .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
                 .replace("/usr/local/bin/brew", f"{home}/missing-brew")
             )
-            for exit_code in (0, 1):
-                with self.subTest(exit_code=exit_code):
-                    cache.unlink(missing_ok=True)
-                    calls.unlink(missing_ok=True)
-                    if exit_code:
-                        (directory / ".config/dotfiles/banners").symlink_to(TEMPLATE.parent / "banners")
-                    executable.write_text(
-                        '#!/bin/sh\n[ "$*" = "-L -N" ] || exit 2\n'
-                        f'echo called >> "{calls}"\n'
-                        f'[ {exit_code} -eq 0 ] && echo "screenfetch logo"\nexit {exit_code}\n'
-                    )
-                    executable.chmod(0o755)
-                    for _ in range(2):
-                        result = subprocess.run(
-                            [shutil.which("zsh"), "-f", "-i", "-c",
-                             'OSTYPE=darwin; source "$1"', "zsh", str(template)],
-                            env={"HOME": home, "PATH": f"{home}:/usr/bin:/bin", "TERM": "dumb"},
-                            text=True, capture_output=True, timeout=20,
-                        )
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        self.assertIn("screenfetch logo" if exit_code == 0 else ",ad8888ba,", result.stdout)
-                        self.assertIn("OS: macOS\nDate: ", result.stdout)
-                        self.assertIn("\nUptime: ", result.stdout)
-                        self.assertIn("\nCPU: ", result.stdout)
-                    self.assertEqual(calls.read_text().count("called"), 1 if exit_code == 0 else 2)
-                    self.assertEqual(cache.exists(), exit_code == 0)
+            executable.write_text(f'#!/bin/sh\necho called >> "{calls}"\n')
+            executable.chmod(0o755)
+            result = subprocess.run(
+                [shutil.which("zsh"), "-f", "-i", "-c",
+                 'OSTYPE=darwin; source "$1"', "zsh", str(template)],
+                env={"HOME": home, "PATH": f"{home}:/usr/bin:/bin", "TERM": "dumb"},
+                text=True, capture_output=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+            for actual, expected in zip(output.splitlines(), (TEMPLATE.parent / "banners/macos.txt").read_text().splitlines()):
+                self.assertTrue(actual.startswith(expected))
+            self.assertNotIn("stale screenfetch logo", result.stdout)
+            self.assertFalse(calls.exists())
+            for label in ("OS: macOS", "Date: ", "Uptime: ", "CPU: ", "RAM: "):
+                self.assertIn(label, output)
 
     def test_linux_displays_current_system_information(self):
         with tempfile.TemporaryDirectory() as home:
@@ -200,12 +270,14 @@ class ZshrcTests(unittest.TestCase):
             (directory / "os-release").write_text('ID=ubuntu\nPRETTY_NAME="Ubuntu Test"\n')
             (directory / "cpuinfo").write_text("model name\t: Test CPU\n")
             (directory / "uptime").write_text("90061.50 0.00\n")
+            (directory / "meminfo").write_text("MemTotal: 8388608 kB\nMemAvailable: 3145728 kB\n")
             template = directory / ".zshrc"
             template.write_text(
                 TEMPLATE.read_text()
                 .replace("/etc/os-release", str(directory / "os-release"))
                 .replace("/proc/cpuinfo", str(directory / "cpuinfo"))
                 .replace("/proc/uptime", str(directory / "uptime"))
+                .replace("/proc/meminfo", str(directory / "meminfo"))
             )
             result = subprocess.run(
                 [shutil.which("zsh"), "-f", "-i", "-c",
@@ -214,9 +286,95 @@ class ZshrcTests(unittest.TestCase):
                 text=True, capture_output=True, timeout=20,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("OS: Ubuntu Test\n", result.stdout)
-            self.assertIn("Uptime: 1d 1h 1m\n", result.stdout)
-            self.assertIn("CPU: Test CPU\n", result.stdout)
+            output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+            self.assertIn("OS: Ubuntu Test\n", output)
+            self.assertIn("Uptime: 1d 1h 1m\n", output)
+            self.assertIn("CPU: Test CPU\n", output)
+            self.assertIn("RAM: 5.0 / 8.0 GiB\n", output)
+
+    def test_wrapped_banner_is_displayed_without_executing_shell_commands(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            banners = directory / ".config/dotfiles/banners"
+            banners.mkdir(parents=True)
+            (banners / "macos.txt").write_text(
+                'print -P "%F{cyan}"\n'
+                "cat << 'EOF'\n"
+                '$(touch "$HOME/executed")\n'
+                "EOF\n"
+            )
+            template = directory / ".zshrc"
+            template.write_text(
+                TEMPLATE.read_text()
+                .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
+                .replace("/usr/local/bin/brew", f"{home}/missing-brew")
+            )
+            result = subprocess.run(
+                [shutil.which("zsh"), "-f", "-i", "-c",
+                 'OSTYPE=darwin; source "$1"', "zsh", str(template)],
+                env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                text=True, capture_output=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('$(touch "$HOME/executed")', result.stdout)
+            self.assertFalse((directory / "executed").exists())
+
+    def test_root_disk_usage_and_unavailable_disk(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            template = directory / ".zshrc"
+            template.write_text(
+                TEMPLATE.read_text()
+                .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
+                .replace("/usr/local/bin/brew", f"{home}/missing-brew")
+            )
+            df = directory / "df"
+            for content, expected in (
+                ("Filesystem 1024-blocks Used Available Capacity Mounted\\n"
+                 "/dev/disk 8388608 3145728 5242880 38% /\\n",
+                 "3.0 / 8.0 GiB used (5.0 GiB available)"),
+                ("", "Unknown"),
+            ):
+                with self.subTest(expected=expected):
+                    df.write_text(f"#!/bin/sh\n[ \"$*\" = '-Pk /' ] || exit 1\nprintf '{content}'\n")
+                    df.chmod(0o755)
+                    result = subprocess.run(
+                        [shutil.which("zsh"), "-f", "-i", "-c",
+                         'OSTYPE=linux-gnu; source "$1"; print ready', "zsh", str(template)],
+                        env={"HOME": home, "PATH": f"{home}:/usr/bin:/bin", "TERM": "dumb"},
+                        text=True, capture_output=True, timeout=20,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(f"Disk (/): {expected}\033[0m\nready\n", result.stdout)
+                    self.assertIn("\033[33mUser: ", result.stdout)
+
+    def test_macos_memory_usage_and_unavailable_statistics(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            template = directory / ".zshrc"
+            template.write_text(
+                TEMPLATE.read_text()
+                .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
+                .replace("/usr/local/bin/brew", f"{home}/missing-brew")
+            )
+            vm_stat = directory / "vm_stat"
+            for statistics, expected in (
+                ("Mach Virtual Memory Statistics: (page size of 4096 bytes)\\n"
+                 "Pages active: 262144.\\nPages wired down: 131072.\\n"
+                 "Pages occupied by compressor: 65536.\\n", "1.8 GiB used"),
+                ("unavailable\\n", "Unknown"),
+            ):
+                with self.subTest(expected=expected):
+                    vm_stat.write_text(f"#!/bin/sh\nprintf '{statistics}'\n")
+                    vm_stat.chmod(0o755)
+                    result = subprocess.run(
+                        [shutil.which("zsh"), "-f", "-i", "-c",
+                         'OSTYPE=darwin; source "$1"', "zsh", str(template)],
+                        env={"HOME": home, "PATH": f"{home}:/usr/bin:/bin", "TERM": "dumb"},
+                        text=True, capture_output=True, timeout=20,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(f"RAM: {expected}\033[0m\n", result.stdout)
 
     def test_template_loads_without_optional_tools_and_deduplicates_path(self):
         with tempfile.TemporaryDirectory() as home:

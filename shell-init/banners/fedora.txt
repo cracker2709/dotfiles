@@ -1,8 +1,22 @@
-888888 888888 88888ba   ,ad88ba,  88888ba    db
-88     88     88   `8b d8"    "8b 88   `8b  d88b
-88     88     88    88 88      88 88   a8P d8'`8b
-88aa   88aa   88    88 88      88 88aa8P'  88aa88
-88""   88""   88    88 88      88 88""8b,  88""88
-88     88     88    88 88      88 88   `8b 88  88
-88     88     88   a8P Y8a    a8P 88    88 88  88
-88     888888 88888P'   `Y8888Y'  88    88 88  88
+print -P "%F{blue}"
+          cat << 'EOF'
+             .',;::::;,'.
+         .';:cccccccccccc:;,.
+      .;cccccccccccccccccccccc;.
+    .:cccccccccccccccccccccccccc:.
+  .;ccccccccccccc;.:dddl:.;ccccccc;.
+ .:ccccccccccccc;OWMKOOXMWd;ccccccc:.
+.:ccccccccccccc;KMMc;cc;xMMc;ccccccc:.
+,cccccccccccccc;MMM.;cc;;WW:;cccccccc,
+:cccccccccccccc;MMM.;cccccccccccccccc:
+:ccccccc;oxOOOo;MMM0OOk.;cccccccccccc:
+cccccc;0MMKxdd:;MMMkddc.;cccccccccccc;
+ccccc;XM0';cccc;MMM.;cccccccccccccccc'
+ccccc;MMo;ccccc;MMW.;ccccccccccccccc;
+ccccc;0MNc.ccc.xMMd;ccccccccccccccc;
+cccccc;dNMWXXXWM0:;cccccccccccccc:,
+cccccccc;.:odl:.;cccccccccccccc:,.
+:cccccccccccccccccccccccccccc:'.
+.:cccccccccccccccccccccc:;,..
+  '::cccccccccccccc::;,.
+EOF

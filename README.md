@@ -74,19 +74,17 @@ On Ubuntu/Debian, it also recognizes `batcat` as
 the distribution's `bat` command. The `upd` alias uses `apt`, `apk`, `zypper`,
 or `dnf` when available. Interactive shells display a macOS banner or, based on
 `/etc/os-release`, an Alpine, Debian, Ubuntu, Pop!_OS, Fedora, RHEL, openSUSE,
-Rocky Linux, or AlmaLinux banner; other distributions use a generic Linux banner.
-Banners are cyan for macOS, blue for Alpine/Fedora/AlmaLinux, red for Debian/RHEL,
-orange for Ubuntu, yellow for Pop!_OS, and green for openSUSE/Rocky Linux and
-other Linux distributions. Ubuntu orange requires 256-color terminal support.
-When available, Screenfetch generates the logo once, cached in
-`${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/`. Delete the cached file to refresh it.
-If Screenfetch is unavailable or fails, the bundled banner is used instead;
-Pop!_OS always uses its bundled banner because Screenfetch does not support it.
+Rocky Linux, AlmaLinux, Gentoo, Linux Mint, or elementary OS banner; other
+distributions use a generic Linux banner.
+Banners are cyan for macOS/elementary, blue for Alpine/Fedora, red for
+Debian/RHEL/Rocky/AlmaLinux, orange for Ubuntu, cyan for Pop!_OS, magenta for
+Gentoo, and green for openSUSE/Linux Mint and other Linux distributions.
+Ubuntu and Pop!_OS colors require 256-color terminal support.
 Bundled banners are linked to `${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/banners`.
-Interactive shells display the OS name, current date, uptime, and CPU separately.
-The installer tries to install Screenfetch using the system package manager
-without blocking other setup if the package is unavailable.
-The Pop!_OS banner does not imply support for running `init.sh` on Pop!_OS.
+Interactive shells display the user, host, OS name, current date, uptime, CPU,
+memory usage, and root filesystem disk usage in yellow, vertically centered
+beside the banner and aligned to the terminal's right edge.
+On narrow terminals, the information appears below it.
 System certificate settings remain unchanged. Start a new Zsh session after
 initialization.
 Personal backup restoration, terminal/font installation, the full Brewfile

@@ -147,10 +147,6 @@ if [[ "$PLATFORM" == macos ]]; then
         run /bin/bash -c 'set -euo pipefail; installer="$(curl -fsSL "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh")"; /bin/bash -c "$installer"'
     fi
     run brew install neovim git zsh ripgrep fd direnv
-    if ! command -v screenfetch >/dev/null 2>&1 && ! run brew install screenfetch; then
-        printf 'Screenfetch is unavailable; the bundled banner will be displayed instead.\n' >&2
-        SKIPPED=true
-    fi
     install_mise
     if [[ "$DRY_RUN" == true ]] && ! command -v brew >/dev/null 2>&1; then
         case "$(uname -m)" in
@@ -201,19 +197,6 @@ else
                 link_config "$NVIM" "$HOME/.local/bin/nvim"
             fi
         fi
-    fi
-fi
-
-if [[ "$PLATFORM" == linux ]] && ! command -v screenfetch >/dev/null 2>&1; then
-    case "$PACKAGE_MANAGER" in
-        apk) SCREENFETCH_INSTALL=(sudo apk add screenfetch) ;;
-        apt) SCREENFETCH_INSTALL=(sudo apt-get install -y screenfetch) ;;
-        dnf) SCREENFETCH_INSTALL=(sudo dnf install -y screenfetch) ;;
-        zypper) SCREENFETCH_INSTALL=(sudo zypper --non-interactive install screenfetch) ;;
-    esac
-    if ! run "${SCREENFETCH_INSTALL[@]}"; then
-        printf 'Screenfetch is unavailable; the bundled banner will be displayed instead.\n' >&2
-        SKIPPED=true
     fi
 fi
 
