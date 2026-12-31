@@ -177,6 +177,36 @@ class ZshrcTests(unittest.TestCase):
                     self.assertEqual(len(set(starts)), 1)
                     self.assertEqual(max(len(output[row]) for row in info_rows), 120)
 
+    def test_stacked_linux_information_is_right_aligned(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            banners = directory / ".config/dotfiles/banners"
+            banners.mkdir(parents=True)
+            (banners / "linux.txt").write_text("L" * 50 + "\n")
+            template = directory / ".zshrc"
+            template.write_text(TEMPLATE.read_text())
+            master, slave = pty.openpty()
+            try:
+                result = subprocess.run(
+                    [shutil.which("zsh"), "-f", "-i", "-c",
+                     'COLUMNS=80; OSTYPE=linux-gnu; source "$1"', "zsh", str(template)],
+                    stdin=subprocess.DEVNULL, stdout=slave, stderr=subprocess.PIPE,
+                    env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                    timeout=20,
+                )
+                output = os.read(master, 16384).decode().replace("\r\n", "\n")
+            finally:
+                os.close(master)
+                os.close(slave)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            output = re.sub(r"\x1b\[[0-9;]*m", "", output).splitlines()
+            info_lines = [line for line in output if any(
+                label in line for label in ("User: ", "OS: ", "Date: ", "Uptime: ",
+                                             "CPU: ", "RAM: ", "Disk (/): ")
+            )]
+            self.assertEqual(len(info_lines), 7)
+            self.assertEqual(max(map(len, info_lines)), 80)
+
     def test_linux_spaceship_and_default_theme_fallback(self):
         with tempfile.TemporaryDirectory() as home:
             directory = Path(home)
