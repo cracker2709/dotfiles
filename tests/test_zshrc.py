@@ -41,7 +41,10 @@ class ZshrcTests(unittest.TestCase):
                         if interactive and platform != "freebsd":
                             color = "\033[1;36m" if platform == "darwin" else "\033[1;32m"
                             self.assertTrue(result.stdout.startswith(color))
-                            self.assertTrue(result.stdout.endswith("\033[0m"))
+                            self.assertIn("\033[0m\nOS: ", result.stdout)
+                            self.assertIn("\nDate: ", result.stdout)
+                            self.assertIn("\nUptime: ", result.stdout)
+                            self.assertIn("\nCPU: ", result.stdout)
                         else:
                             self.assertEqual(result.stdout, "")
 
@@ -83,7 +86,7 @@ class ZshrcTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertTrue(result.stdout.startswith(f"\033[1;{color}m"))
                     self.assertIn(banner, result.stdout)
-                    self.assertTrue(result.stdout.endswith("\033[0m"))
+                    self.assertIn("\033[0m\nOS: ", result.stdout)
 
     def test_missing_banner_does_not_break_interactive_shell(self):
         with tempfile.TemporaryDirectory() as home:
@@ -94,7 +97,8 @@ class ZshrcTests(unittest.TestCase):
                 text=True, capture_output=True, timeout=20,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout, "ready\n")
+            self.assertIn("OS: Linux\n", result.stdout)
+            self.assertTrue(result.stdout.endswith("ready\n"))
 
     def test_linux_spaceship_and_default_theme_fallback(self):
         with tempfile.TemporaryDirectory() as home:
@@ -150,11 +154,13 @@ class ZshrcTests(unittest.TestCase):
                             "cp ~/.gitconfig_perso ~/.gitconfig cp ~/.gitconfig_work ~/.gitconfig"
                         ))
 
-    def test_screenfetch_runs_and_falls_back_on_failure(self):
+    def test_screenfetch_logo_is_cached_and_failure_uses_bundled_banner(self):
         with tempfile.TemporaryDirectory() as home:
             directory = Path(home)
             (directory / ".config/dotfiles").mkdir(parents=True)
             executable = directory / "screenfetch"
+            calls = directory / "calls"
+            cache = directory / ".cache/dotfiles/screenfetch-macos"
             template = directory / ".zshrc"
             template.write_text(
                 TEMPLATE.read_text()
@@ -163,23 +169,54 @@ class ZshrcTests(unittest.TestCase):
             )
             for exit_code in (0, 1):
                 with self.subTest(exit_code=exit_code):
+                    cache.unlink(missing_ok=True)
+                    calls.unlink(missing_ok=True)
                     if exit_code:
                         (directory / ".config/dotfiles/banners").symlink_to(TEMPLATE.parent / "banners")
                     executable.write_text(
-                        '#!/bin/sh\n[ "$#" -eq 0 ] || exit 2\n'
-                        f'[ {exit_code} -eq 0 ] && echo "screenfetch output"\nexit {exit_code}\n'
+                        '#!/bin/sh\n[ "$*" = "-L -N" ] || exit 2\n'
+                        f'echo called >> "{calls}"\n'
+                        f'[ {exit_code} -eq 0 ] && echo "screenfetch logo"\nexit {exit_code}\n'
                     )
                     executable.chmod(0o755)
-                    result = subprocess.run(
-                        [shutil.which("zsh"), "-f", "-i", "-c",
-                         'OSTYPE=darwin; source "$1"', "zsh", str(template)],
-                        env={"HOME": home, "PATH": f"{home}:/usr/bin:/bin", "TERM": "dumb"},
-                        text=True, capture_output=True, timeout=20,
-                    )
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("screenfetch output" if exit_code == 0 else ",ad8888ba,", result.stdout)
-                    if exit_code != 0:
-                        self.assertTrue(result.stdout.endswith("\033[0m"))
+                    for _ in range(2):
+                        result = subprocess.run(
+                            [shutil.which("zsh"), "-f", "-i", "-c",
+                             'OSTYPE=darwin; source "$1"', "zsh", str(template)],
+                            env={"HOME": home, "PATH": f"{home}:/usr/bin:/bin", "TERM": "dumb"},
+                            text=True, capture_output=True, timeout=20,
+                        )
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("screenfetch logo" if exit_code == 0 else ",ad8888ba,", result.stdout)
+                        self.assertIn("OS: macOS\nDate: ", result.stdout)
+                        self.assertIn("\nUptime: ", result.stdout)
+                        self.assertIn("\nCPU: ", result.stdout)
+                    self.assertEqual(calls.read_text().count("called"), 1 if exit_code == 0 else 2)
+                    self.assertEqual(cache.exists(), exit_code == 0)
+
+    def test_linux_displays_current_system_information(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            (directory / "os-release").write_text('ID=ubuntu\nPRETTY_NAME="Ubuntu Test"\n')
+            (directory / "cpuinfo").write_text("model name\t: Test CPU\n")
+            (directory / "uptime").write_text("90061.50 0.00\n")
+            template = directory / ".zshrc"
+            template.write_text(
+                TEMPLATE.read_text()
+                .replace("/etc/os-release", str(directory / "os-release"))
+                .replace("/proc/cpuinfo", str(directory / "cpuinfo"))
+                .replace("/proc/uptime", str(directory / "uptime"))
+            )
+            result = subprocess.run(
+                [shutil.which("zsh"), "-f", "-i", "-c",
+                 'OSTYPE=linux-gnu; source "$1"', "zsh", str(template)],
+                env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                text=True, capture_output=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("OS: Ubuntu Test\n", result.stdout)
+            self.assertIn("Uptime: 1d 1h 1m\n", result.stdout)
+            self.assertIn("CPU: Test CPU\n", result.stdout)
 
     def test_template_loads_without_optional_tools_and_deduplicates_path(self):
         with tempfile.TemporaryDirectory() as home:

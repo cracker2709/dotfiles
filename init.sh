@@ -148,7 +148,7 @@ if [[ "$PLATFORM" == macos ]]; then
     fi
     run brew install neovim git zsh ripgrep fd direnv
     if ! command -v screenfetch >/dev/null 2>&1 && ! run brew install screenfetch; then
-        printf 'Screenfetch is unavailable; banners will be displayed without system information.\n' >&2
+        printf 'Screenfetch is unavailable; the bundled banner will be displayed instead.\n' >&2
         SKIPPED=true
     fi
     install_mise
@@ -212,7 +212,7 @@ if [[ "$PLATFORM" == linux ]] && ! command -v screenfetch >/dev/null 2>&1; then
         zypper) SCREENFETCH_INSTALL=(sudo zypper --non-interactive install screenfetch) ;;
     esac
     if ! run "${SCREENFETCH_INSTALL[@]}"; then
-        printf 'Screenfetch is unavailable; banners will be displayed without system information.\n' >&2
+        printf 'Screenfetch is unavailable; the bundled banner will be displayed instead.\n' >&2
         SKIPPED=true
     fi
 fi

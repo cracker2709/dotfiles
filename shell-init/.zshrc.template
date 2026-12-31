@@ -123,16 +123,19 @@ fi
 if [[ -o interactive && ( "$OSTYPE" == darwin* || "$OSTYPE" == linux* ) ]]; then
   if [[ "$OSTYPE" == darwin* ]]; then
     _banner_os_id=macos
+    _banner_os_name=macOS
     _banner_color='1;36'
   else
     _banner_os_id=""
+    _banner_os_name=Linux
     if [[ -r /etc/os-release ]]; then
       while IFS='=' read -r _banner_os_key _banner_os_value; do
-        if [[ "$_banner_os_key" == ID ]]; then
-          _banner_os_id="${_banner_os_value//\"/}"
-          _banner_os_id="${_banner_os_id//\'/}"
-          break
-        fi
+        _banner_os_value="${_banner_os_value//\"/}"
+        _banner_os_value="${_banner_os_value//\'/}"
+        case "$_banner_os_key" in
+          ID) _banner_os_id="$_banner_os_value" ;;
+          PRETTY_NAME) _banner_os_name="$_banner_os_value" ;;
+        esac
       done < /etc/os-release
     fi
     case "$_banner_os_id" in
@@ -149,12 +152,51 @@ if [[ -o interactive && ( "$OSTYPE" == darwin* || "$OSTYPE" == linux* ) ]]; then
     esac
   fi
   _banner_file="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/banners/$_banner_os_id.txt"
-  if (( $+commands[screenfetch] )) && command screenfetch; then
-    :
-  elif [[ -r "$_banner_file" ]]; then
+  _banner_cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/screenfetch-$_banner_os_id"
+  if [[ ! -s "$_banner_cache" && "$_banner_os_id" != pop ]] && (( $+commands[screenfetch] )); then
+    if command mkdir -p -- "${_banner_cache:h}" 2>/dev/null &&
+       _banner_tmp="$(command mktemp "${_banner_cache}.XXXXXXXX" 2>/dev/null)"; then
+      if command screenfetch -L -N >| "$_banner_tmp" 2>/dev/null && [[ -s "$_banner_tmp" ]]; then
+        command mv -f -- "$_banner_tmp" "$_banner_cache" 2>/dev/null
+      fi
+      [[ -e "$_banner_tmp" ]] && command rm -f -- "$_banner_tmp"
+    fi
+  fi
+  [[ -s "$_banner_cache" ]] && _banner_file="$_banner_cache"
+  if [[ -r "$_banner_file" ]]; then
     printf '\033[%sm' "$_banner_color"
     command cat "$_banner_file"
-    printf '\033[0m'
+    printf '\033[0m\n'
   fi
-  unset _banner_os_id _banner_os_key _banner_os_value _banner_color _banner_file
+
+  _banner_cpu=Unknown
+  _banner_uptime=Unknown
+  _banner_seconds=""
+  if [[ "$OSTYPE" == darwin* ]]; then
+    _banner_cpu="$(command sysctl -n machdep.cpu.brand_string 2>/dev/null)" || _banner_cpu=Unknown
+    _banner_boot="$(command sysctl -n kern.boottime 2>/dev/null)"
+    if zmodload zsh/datetime 2>/dev/null && [[ "$_banner_boot" =~ 'sec = ([0-9]+)' ]]; then
+      _banner_seconds=$(( EPOCHSECONDS - match[1] ))
+    fi
+  else
+    if [[ -r /proc/cpuinfo ]]; then
+      while IFS=: read -r _banner_key _banner_value; do
+        case "${_banner_key//[[:space:]]/}" in
+          modelname|Hardware|Processor) _banner_cpu="${_banner_value# }"; break ;;
+        esac
+      done < /proc/cpuinfo
+    fi
+    if [[ -r /proc/uptime ]]; then
+      read -r _banner_seconds _banner_unused < /proc/uptime
+      _banner_seconds="${_banner_seconds%%.*}"
+    fi
+  fi
+  if [[ "$_banner_seconds" == <-> ]]; then
+    _banner_uptime="$(( _banner_seconds / 86400 ))d $(( _banner_seconds % 86400 / 3600 ))h $(( _banner_seconds % 3600 / 60 ))m"
+  fi
+  printf 'OS: %s\nDate: %s\nUptime: %s\nCPU: %s\n' \
+    "$_banner_os_name" "$(command date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" "$_banner_uptime" "$_banner_cpu"
+  unset _banner_os_id _banner_os_name _banner_os_key _banner_os_value _banner_color _banner_file \
+    _banner_cache _banner_tmp _banner_cpu _banner_uptime _banner_boot _banner_seconds \
+    _banner_key _banner_value _banner_unused
 fi

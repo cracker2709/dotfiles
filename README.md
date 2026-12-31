@@ -78,13 +78,14 @@ Rocky Linux, or AlmaLinux banner; other distributions use a generic Linux banner
 Banners are cyan for macOS, blue for Alpine/Fedora/AlmaLinux, red for Debian/RHEL,
 orange for Ubuntu, yellow for Pop!_OS, and green for openSUSE/Rocky Linux and
 other Linux distributions. Ubuntu orange requires 256-color terminal support.
-Banner files live in `shell-init/banners`, linked by the installer to
-`${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/banners`. If the link or a banner
-is missing, the shell starts without displaying it.
-When Screenfetch is available, interactive shells display its OS logo and system
-information. If it is unavailable or fails, the corresponding banner is displayed
-instead. The installer tries to install Screenfetch using the system package
-manager without blocking other setup if the package is unavailable.
+When available, Screenfetch generates the logo once, cached in
+`${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/`. Delete the cached file to refresh it.
+If Screenfetch is unavailable or fails, the bundled banner is used instead;
+Pop!_OS always uses its bundled banner because Screenfetch does not support it.
+Bundled banners are linked to `${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/banners`.
+Interactive shells display the OS name, current date, uptime, and CPU separately.
+The installer tries to install Screenfetch using the system package manager
+without blocking other setup if the package is unavailable.
 The Pop!_OS banner does not imply support for running `init.sh` on Pop!_OS.
 System certificate settings remain unchanged. Start a new Zsh session after
 initialization.
