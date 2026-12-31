@@ -14,6 +14,8 @@ class ZshrcTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             template = Path(home) / ".zshrc"
             (Path(home) / "cat").symlink_to("/bin/cat")
+            (Path(home) / "custom-config/dotfiles").mkdir(parents=True)
+            (Path(home) / "custom-config/dotfiles/banners").symlink_to(TEMPLATE.parent / "banners")
             template.write_text(
                 TEMPLATE.read_text()
                 .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
@@ -29,7 +31,8 @@ class ZshrcTests(unittest.TestCase):
                         result = subprocess.run(
                             arguments + ["-c", f'OSTYPE={platform}; source "$1"', "zsh", str(template)],
                             cwd=home,
-                            env={"HOME": home, "PATH": home, "TERM": "dumb"},
+                            env={"HOME": home, "PATH": home, "TERM": "dumb",
+                                 "XDG_CONFIG_HOME": f"{home}/custom-config"},
                             text=True, capture_output=True, timeout=20,
                         )
                         self.assertEqual(result.returncode, 0, result.stderr)
@@ -46,6 +49,8 @@ class ZshrcTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             directory = Path(home)
             (directory / "cat").symlink_to("/bin/cat")
+            (directory / ".config/dotfiles").mkdir(parents=True)
+            (directory / ".config/dotfiles/banners").symlink_to(TEMPLATE.parent / "banners")
             release = directory / "os-release"
             template = directory / ".zshrc"
             template.write_text(TEMPLATE.read_text().replace("/etc/os-release", str(release)))
@@ -79,6 +84,48 @@ class ZshrcTests(unittest.TestCase):
                     self.assertTrue(result.stdout.startswith(f"\033[1;{color}m"))
                     self.assertIn(banner, result.stdout)
                     self.assertTrue(result.stdout.endswith("\033[0m"))
+
+    def test_missing_banner_does_not_break_interactive_shell(self):
+        with tempfile.TemporaryDirectory() as home:
+            result = subprocess.run(
+                [shutil.which("zsh"), "-f", "-i", "-c",
+                 'OSTYPE=linux-gnu; source "$1"; print ready', "zsh", str(TEMPLATE)],
+                env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                text=True, capture_output=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "ready\n")
+
+    def test_screenfetch_runs_and_falls_back_on_failure(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            (directory / ".config/dotfiles").mkdir(parents=True)
+            executable = directory / "screenfetch"
+            template = directory / ".zshrc"
+            template.write_text(
+                TEMPLATE.read_text()
+                .replace("/opt/homebrew/bin/brew", f"{home}/missing-brew")
+                .replace("/usr/local/bin/brew", f"{home}/missing-brew")
+            )
+            for exit_code in (0, 1):
+                with self.subTest(exit_code=exit_code):
+                    if exit_code:
+                        (directory / ".config/dotfiles/banners").symlink_to(TEMPLATE.parent / "banners")
+                    executable.write_text(
+                        '#!/bin/sh\n[ "$#" -eq 0 ] || exit 2\n'
+                        f'[ {exit_code} -eq 0 ] && echo "screenfetch output"\nexit {exit_code}\n'
+                    )
+                    executable.chmod(0o755)
+                    result = subprocess.run(
+                        [shutil.which("zsh"), "-f", "-i", "-c",
+                         'OSTYPE=darwin; source "$1"', "zsh", str(template)],
+                        env={"HOME": home, "PATH": f"{home}:/usr/bin:/bin", "TERM": "dumb"},
+                        text=True, capture_output=True, timeout=20,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("screenfetch output" if exit_code == 0 else ",ad8888ba,", result.stdout)
+                    if exit_code != 0:
+                        self.assertTrue(result.stdout.endswith("\033[0m"))
 
     def test_template_loads_without_optional_tools_and_deduplicates_path(self):
         with tempfile.TemporaryDirectory() as home:

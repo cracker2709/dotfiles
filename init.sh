@@ -122,14 +122,20 @@ install_mise() {
 
 NVIM_CONFIG=true
 MISE_CONFIG=true
+BANNERS_CONFIG=true
 ZSHRC_AVAILABLE=true
 ZSH_TEST_READY=true
 check_link "$ROOT/nvim" "$CONFIG_HOME/nvim" || NVIM_CONFIG=false
 check_link "$ROOT/mise/config.toml" "$CONFIG_HOME/mise/config.toml" || MISE_CONFIG=false
+check_link "$ROOT/shell-init/banners" "$CONFIG_HOME/dotfiles/banners" || BANNERS_CONFIG=false
 if [[ -L "$ZSHRC" && ! -e "$ZSHRC" ]] || [[ -e "$ZSHRC" && ! -f "$ZSHRC" ]]; then
     resolve_conflict "$ZSHRC" || ZSHRC_AVAILABLE=false
 fi
 cd "$ROOT"
+
+if [[ "$BANNERS_CONFIG" == true ]]; then
+    link_config "$ROOT/shell-init/banners" "$CONFIG_HOME/dotfiles/banners"
+fi
 
 if [[ ! -e "$ZSHRC" && ! -L "$ZSHRC" ]]; then
     run mkdir -p "$(dirname "$ZSHRC")"
@@ -141,6 +147,10 @@ if [[ "$PLATFORM" == macos ]]; then
         run /bin/bash -c 'set -euo pipefail; installer="$(curl -fsSL "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh")"; /bin/bash -c "$installer"'
     fi
     run brew install neovim git zsh ripgrep fd direnv
+    if ! command -v screenfetch >/dev/null 2>&1 && ! run brew install screenfetch; then
+        printf 'Screenfetch is unavailable; banners will be displayed without system information.\n' >&2
+        SKIPPED=true
+    fi
     install_mise
     if [[ "$DRY_RUN" == true ]] && ! command -v brew >/dev/null 2>&1; then
         case "$(uname -m)" in
@@ -191,6 +201,19 @@ else
                 link_config "$NVIM" "$HOME/.local/bin/nvim"
             fi
         fi
+    fi
+fi
+
+if [[ "$PLATFORM" == linux ]] && ! command -v screenfetch >/dev/null 2>&1; then
+    case "$PACKAGE_MANAGER" in
+        apk) SCREENFETCH_INSTALL=(sudo apk add screenfetch) ;;
+        apt) SCREENFETCH_INSTALL=(sudo apt-get install -y screenfetch) ;;
+        dnf) SCREENFETCH_INSTALL=(sudo dnf install -y screenfetch) ;;
+        zypper) SCREENFETCH_INSTALL=(sudo zypper --non-interactive install screenfetch) ;;
+    esac
+    if ! run "${SCREENFETCH_INSTALL[@]}"; then
+        printf 'Screenfetch is unavailable; banners will be displayed without system information.\n' >&2
+        SKIPPED=true
     fi
 fi
 

@@ -27,6 +27,7 @@ class InitTests(unittest.TestCase):
             ROOT / "shell-init/.zshrc.template",
             self.repository / "shell-init/.zshrc.template",
         )
+        shutil.copytree(ROOT / "shell-init/banners", self.repository / "shell-init/banners")
         self.release = self.directory / "os-release"
         self.release.write_text('ID="ubuntu"\n')
         # Substitute only the OS fixture path; production detection stays unchanged.
@@ -61,6 +62,8 @@ elif name == "curl":
         sys.exit(73)
 elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
     sys.exit(42)
+elif name in ("sudo", "brew") and args[-1:] == ["screenfetch"] and os.environ.get("FAIL_SCREENFETCH"):
+    sys.exit(1)
 """
         for name in ("uname", "brew", "sudo", "mise", "git", "curl", "nvim", "fd"):
             executable = self.bin / name
@@ -96,6 +99,27 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
     def commands(self):
         return self.log.read_text() if self.log.exists() else ""
 
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_banner_directory_is_linked_and_installation_is_idempotent(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        self.environment["XDG_CONFIG_HOME"] = str(self.home / "custom-config")
+        for _ in range(2):
+            result = self.launch(input="n\n")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                (self.home / "custom-config/dotfiles/banners").resolve(),
+                self.repository / "shell-init/banners",
+            )
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_unavailable_screenfetch_does_not_stop_initialization(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        self.environment["FAIL_SCREENFETCH"] = "1"
+        result = self.launch(input="n\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Screenfetch is unavailable", result.stderr)
+        self.assertIn("Initialization complete with skipped steps", result.stdout)
+
     def test_dry_run_detects_both_platforms_without_changes(self):
         for operating_system in ("Darwin", "Linux"):
             with self.subTest(operating_system=operating_system):
@@ -111,6 +135,8 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
                 self.assertIn("https://mise.run", result.stdout)
                 self.assertNotIn("brew install mise", result.stdout)
                 self.assertIn(str(self.repository / "shell-init/.zshrc.template"), result.stdout)
+                self.assertIn("brew install screenfetch" if operating_system == "Darwin"
+                              else "sudo apt-get install -y screenfetch", result.stdout)
 
     def test_debian_is_supported_but_unsupported_distributions_are_rejected(self):
         self.environment["TEST_OS"] = "Linux"
@@ -137,6 +163,11 @@ elif name == "mise" and args == ["install"] and os.environ.get("FAIL_INSTALL"):
                     result = self.launch("--dry-run")
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn(command, result.stdout)
+                    self.assertIn(
+                        "sudo dnf install -y screenfetch" if manager == "dnf"
+                        else "sudo zypper --non-interactive install screenfetch",
+                        result.stdout,
+                    )
                     self.assertIn("mise install neovim@latest", result.stdout)
                     self.assertNotIn("apt-get", result.stdout)
                     self.assertNotIn("fdfind", result.stdout)
