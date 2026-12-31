@@ -177,19 +177,19 @@ class ZshrcTests(unittest.TestCase):
                     self.assertEqual(len(set(starts)), 1)
                     self.assertEqual(max(len(output[row]) for row in info_rows), 120)
 
-    def test_stacked_linux_information_is_right_aligned(self):
+    def test_linux_information_stays_right_of_banner(self):
         with tempfile.TemporaryDirectory() as home:
             directory = Path(home)
             banners = directory / ".config/dotfiles/banners"
             banners.mkdir(parents=True)
-            (banners / "linux.txt").write_text("L" * 50 + "\n")
+            (banners / "linux.txt").write_text(("L" * 62 + "\n") * 7)
             template = directory / ".zshrc"
             template.write_text(TEMPLATE.read_text())
             master, slave = pty.openpty()
             try:
                 result = subprocess.run(
                     [shutil.which("zsh"), "-f", "-i", "-c",
-                     'COLUMNS=80; OSTYPE=linux-gnu; source "$1"', "zsh", str(template)],
+                     'COLUMNS=120; OSTYPE=linux-gnu; source "$1"', "zsh", str(template)],
                     stdin=subprocess.DEVNULL, stdout=slave, stderr=subprocess.PIPE,
                     env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
                     timeout=20,
@@ -205,8 +205,11 @@ class ZshrcTests(unittest.TestCase):
                                              "CPU: ", "RAM: ", "Disk (/): ")
             )]
             self.assertEqual(len(info_lines), 7)
-            self.assertEqual(len({len(line) - len(line.lstrip()) for line in info_lines}), 1)
-            self.assertEqual(max(map(len, info_lines)), 80)
+            labels = ("User: ", "OS: ", "Date: ", "Uptime: ", "CPU: ", "RAM: ", "Disk (/): ")
+            starts = [line.index(label) for line, label in zip(info_lines, labels)]
+            self.assertEqual(len(set(starts)), 1)
+            self.assertTrue(all(line[:start].strip() for line, start in zip(info_lines, starts)))
+            self.assertEqual(max(map(len, info_lines)), 120)
 
     def test_linux_spaceship_and_default_theme_fallback(self):
         with tempfile.TemporaryDirectory() as home:

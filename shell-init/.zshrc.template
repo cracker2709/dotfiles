@@ -237,9 +237,11 @@ if [[ -o interactive && ( "$OSTYPE" == darwin* || "$OSTYPE" == linux* ) ]]; then
   fi
   _banner_disk=Unknown
   if (( $+commands[df] && $+commands[awk] )); then
-    _banner_disk="$(LC_ALL=C command df -Pk / 2>/dev/null | LC_ALL=C command awk '
+    _banner_disk_format='%.1f / %.1f GiB used (%.1f GiB available)'
+    [[ "$OSTYPE" == linux* ]] && _banner_disk_format='%.1f / %.1f GiB (%.1f GiB free)'
+    _banner_disk="$(LC_ALL=C command df -Pk / 2>/dev/null | LC_ALL=C command awk -v format="$_banner_disk_format" '
       NR == 2 && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ {
-        printf "%.1f / %.1f GiB used (%.1f GiB available)", $3 / 1048576, $2 / 1048576, $4 / 1048576
+        printf format, $3 / 1048576, $2 / 1048576, $4 / 1048576
       }')"
     [[ -n "$_banner_disk" ]] || _banner_disk=Unknown
   fi
@@ -300,5 +302,5 @@ if [[ -o interactive && ( "$OSTYPE" == darwin* || "$OSTYPE" == linux* ) ]]; then
     _banner_first _banner_second _banner_has_second _banner_line _banner_cpu _banner_uptime _banner_memory _banner_boot \
     _banner_seconds _banner_key _banner_value _banner_unused _banner_total _banner_available _banner_disk \
     _banner_lines _banner_width _banner_info _banner_info_width _banner_i _banner_logo_offset \
-    _banner_info_offset _banner_gap _banner_logo_i _banner_info_i
+    _banner_info_offset _banner_gap _banner_logo_i _banner_info_i _banner_disk_format
 fi
