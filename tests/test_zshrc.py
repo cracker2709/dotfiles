@@ -96,6 +96,29 @@ class ZshrcTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, "ready\n")
 
+    def test_linux_spaceship_and_default_theme_fallback(self):
+        with tempfile.TemporaryDirectory() as home:
+            directory = Path(home)
+            ohmyzsh = directory / ".oh-my-zsh"
+            (ohmyzsh / "themes").mkdir(parents=True)
+            (ohmyzsh / "oh-my-zsh.sh").write_text('source "$ZSH/themes/$ZSH_THEME.zsh-theme"\n')
+            (ohmyzsh / "themes/robbyrussell.zsh-theme").write_text("PROMPT=default\n")
+            spaceship = ohmyzsh / "custom/themes/spaceship-prompt/spaceship.zsh"
+            spaceship.parent.mkdir(parents=True)
+            for content, expected in ((None, "default"), ("PROMPT=spaceship\n", "spaceship"),
+                                      ("PROMPT=broken\nreturn 1\n", "default")):
+                with self.subTest(expected=expected, content=content):
+                    if content is not None:
+                        spaceship.write_text(content)
+                    result = subprocess.run(
+                        [shutil.which("zsh"), "-f", "-c",
+                         'OSTYPE=linux-gnu; source "$1"; print -r -- "$PROMPT"', "zsh", str(TEMPLATE)],
+                        env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                        text=True, capture_output=True, timeout=20,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected)
+
     def test_screenfetch_runs_and_falls_back_on_failure(self):
         with tempfile.TemporaryDirectory() as home:
             directory = Path(home)

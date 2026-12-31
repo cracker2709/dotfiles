@@ -237,6 +237,14 @@ install_plugin zsh-syntax-highlighting "https://github.com/zsh-users/zsh-syntax-
 install_plugin fast-syntax-highlighting "https://github.com/zdharma-continuum/fast-syntax-highlighting.git"
 install_plugin zsh-autocomplete "https://github.com/marlonrichert/zsh-autocomplete.git"
 
+if [[ "$PLATFORM" == linux && ! -e "$CUSTOM/themes/spaceship-prompt" ]]; then
+    run mkdir -p "$CUSTOM/themes"
+    if ! run git clone --depth 1 "https://github.com/spaceship-prompt/spaceship-prompt.git" "$CUSTOM/themes/spaceship-prompt"; then
+        printf 'Spaceship is unavailable; the default Oh My Zsh theme will be used.\n' >&2
+        SKIPPED=true
+    fi
+fi
+
 if [[ "$ZSHRC_AVAILABLE" == true ]]; then
     # These expressions must expand in the future Zsh session, not during setup.
     # shellcheck disable=SC2016
@@ -257,6 +265,8 @@ fi
 
 if [[ -L "$ROOT/.zshrc" && ! -e "$ROOT/.zshrc" ]] || [[ -e "$ROOT/.zshrc" && ! -f "$ROOT/.zshrc" ]]; then
     resolve_conflict "$ROOT/.zshrc" || ZSH_TEST_READY=false
+elif [[ -f "$ROOT/.zshrc" ]] && ! cmp -s "$ROOT/.zshrc" "$ROOT/shell-init/.zshrc.template"; then
+    resolve_conflict "$ROOT/.zshrc" || true
 fi
 if [[ "$ZSH_TEST_READY" == true ]]; then
     if [[ ! -e "$ROOT/.zshrc" && ! -L "$ROOT/.zshrc" ]]; then

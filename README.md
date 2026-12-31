@@ -57,16 +57,20 @@ in place because the configurations are symlinked. `XDG_CONFIG_HOME`,
 If `${ZDOTDIR:-$HOME}/.zshrc` does not exist, the script copies
 `shell-init/.zshrc.template` there. Existing files are not replaced automatically;
 only missing Homebrew, PATH, and mise activation lines are appended. At the end,
-the script creates the ignored repository `.zshrc` from the template if needed
-and links `$HOME/.zshrc-test` to it. It asks whether to promote that tested link
-over `$HOME/.zshrc`; `Y` replaces it, while `N` keeps the current configuration
+the script creates the ignored repository `.zshrc` from the template if needed.
+If that file differs from the template, it asks before backing it up and
+regenerating it. It then links `$HOME/.zshrc-test` to the repository file and
+asks whether to promote that tested link over `$HOME/.zshrc`; `Y` replaces it,
+while `N` keeps the current configuration
 and leaves the test link in place. A custom `ZDOTDIR` configuration is not changed
 by this promotion. The template includes
 generic aliases and optional tool integrations (including Spaceship and fnox
 when installed), without personal settings or secrets. The script does not
 change your login shell or existing plugin selection.
 The Zsh template loads Homebrew, its Spaceship theme, and its Google Cloud SDK
-path on macOS when present. On Ubuntu/Debian, it also recognizes `batcat` as
+path on macOS when present. On Linux, the installer tries to clone Spaceship;
+the template falls back to the Oh My Zsh `robbyrussell` theme if it is unavailable.
+On Ubuntu/Debian, it also recognizes `batcat` as
 the distribution's `bat` command. The `upd` alias uses `apt`, `apk`, `zypper`,
 or `dnf` when available. Interactive shells display a macOS banner or, based on
 `/etc/os-release`, an Alpine, Debian, Ubuntu, Pop!_OS, Fedora, RHEL, openSUSE,

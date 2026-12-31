@@ -30,9 +30,10 @@ class InitTests(unittest.TestCase):
         shutil.copytree(ROOT / "shell-init/banners", self.repository / "shell-init/banners")
         self.release = self.directory / "os-release"
         self.release.write_text('ID="ubuntu"\n')
-        # Substitute only the OS fixture path; production detection stays unchanged.
-        script = (ROOT / "init.sh").read_text().replace(
-            "/etc/os-release", str(self.release)
+        script = (
+            (ROOT / "init.sh").read_text()
+            .replace("/etc/os-release", str(self.release))
+            .replace(":/opt/homebrew/bin:/usr/local/bin", "")
         )
         self.script = self.repository / "init.sh"
         self.script.write_text(script)
@@ -53,6 +54,8 @@ with open(os.environ["TEST_LOG"], "a") as log:
 if name == "mise" and args[:1] == ["where"]:
     print(os.environ["TEST_NVIM"])
 elif name == "git" and args[:1] == ["clone"]:
+    if args[-1].endswith("/themes/spaceship-prompt") and os.environ.get("FAIL_SPACESHIP"):
+        sys.exit(1)
     Path(args[-1]).mkdir(parents=True)
 elif name == "curl":
     if args[-1] == "https://mise.run" and os.environ.get("TEST_MISE_BINARY"):
@@ -147,6 +150,41 @@ elif name in ("sudo", "brew") and args[-1:] == ["screenfetch"] and os.environ.ge
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Unsupported Linux distribution", result.stderr)
         self.assertEqual(self.commands(), "")
+
+    def test_pop_os_uses_apt(self):
+        self.environment["TEST_OS"] = "Linux"
+        self.release.write_text('ID=pop\nID_LIKE="ubuntu debian"\n')
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Detected: pop", result.stdout)
+        self.assertIn("sudo apt-get install -y screenfetch", result.stdout)
+        self.assertIn("https://github.com/spaceship-prompt/spaceship-prompt.git", result.stdout)
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_unavailable_spaceship_does_not_stop_initialization(self):
+        self.environment["TEST_OS"] = "Linux"
+        self.environment["FAIL_SPACESHIP"] = "1"
+        (self.home / ".oh-my-zsh").mkdir()
+        result = self.launch(input="n\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Spaceship is unavailable", result.stderr)
+        self.assertIn("Initialization complete with skipped steps", result.stdout)
+
+    @unittest.skipIf(os.geteuid() == 0, "The initializer intentionally rejects root.")
+    def test_changed_generated_zshrc_requires_confirmation_to_regenerate(self):
+        (self.home / ".oh-my-zsh").mkdir()
+        generated = self.repository / ".zshrc"
+        generated.write_text("# existing custom configuration\n")
+        result = self.launch(input="n\nn\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(generated.read_text(), "# existing custom configuration\n")
+        result = self.launch(input="y\nn\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(generated.read_text(), (self.repository / "shell-init/.zshrc.template").read_text())
+        self.assertEqual(
+            next(self.repository.glob(".zshrc.backup.*")).joinpath(".zshrc").read_text(),
+            "# existing custom configuration\n",
+        )
 
     def test_rpm_distributions_use_available_package_manager_in_dry_run(self):
         self.environment["TEST_OS"] = "Linux"
